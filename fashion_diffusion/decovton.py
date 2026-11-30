@@ -1,4 +1,5 @@
 import logging
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,9 @@ from fashion_diffusion.config import DEVICE
 
 DIFF_THRESHOLD = 30
 
+# diffusers still forwards local_dir_use_symlinks; huggingface_hub ignores it and warns.
+warnings.filterwarnings("ignore", message=r"The `local_dir_use_symlinks` argument is deprecated and ignored")
+
 
 class _DropVaeFp32ToWarning(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
@@ -21,11 +25,19 @@ class _DropVaeFp32ToWarning(logging.Filter):
 logging.getLogger("diffusers.models.modeling_utils").addFilter(_DropVaeFp32ToWarning())
 
 
-def load_pipeline(hf_repo: str, subfolder: str, dtype: torch.dtype) -> DeCoVTONPipeline:
+def load_pipeline(
+    model_dir: Path | str,
+    unet_subfolder: str,
+    dtype: torch.dtype,
+    vae_dir: Path | str,
+    scheduler_dir: Path | str,
+) -> DeCoVTONPipeline:
     pipe = DeCoVTONPipeline.from_vton_checkpoint(
-        hf_repo=hf_repo,
-        subfolder=subfolder,
+        hf_repo=str(model_dir),
+        subfolder=unet_subfolder,
         torch_dtype=dtype,
+        vae_repo=str(vae_dir),
+        scheduler_repo=str(scheduler_dir),
     )
     return pipe.to(DEVICE)
 
@@ -63,6 +75,12 @@ def prepare_inputs_from_mask(person_path: Path, cloth_path: Path, mask_pil: Imag
     return condition, mask
 
 
+def warped_garment_to_tensor(warped_pil: Image.Image, height: int = 512, width: int = 384) -> torch.Tensor:
+    """Preprocess a warped garment PIL to a VAE-ready tensor (1, 3, H, W) in [-1, 1]."""
+    vae_proc = VaeImageProcessor(vae_scale_factor=8)
+    return vae_proc.preprocess(warped_pil.convert("RGB"), height, width)
+
+
 def run_tryon(
     pipe: DeCoVTONPipeline,
     condition: torch.Tensor,
@@ -70,16 +88,19 @@ def run_tryon(
     num_inference_steps: int = 50,
     guidance_scale: float = 2.5,
     seed: int = 42,
+    warped_garment: torch.Tensor | None = None,
 ) -> Image.Image:
     device = pipe.device
     dtype = pipe.unet.dtype
     condition = condition.to(device=device, dtype=dtype)
     mask = mask.to(device=device, dtype=dtype)
+    if warped_garment is not None:
+        warped_garment = warped_garment.to(device=device, dtype=dtype)
     generator = torch.Generator(device=device).manual_seed(seed)
     results, _ = pipe(
         condition_image=condition,
         mask=mask,
-        warped_garment=None,
+        warped_garment=warped_garment,
         num_inference_steps=num_inference_steps,
         guidance_scale=guidance_scale,
         generator=generator,
@@ -252,4 +273,35 @@ def show_result(person_path: Path, cloth_path: Path, result: Image.Image) -> Non
     axes[2].imshow(result)
     axes[2].set_title("try-on")
     axes[2].axis("off")
+    _show_figure(fig)
+
+
+def show_tryon_ab(
+    person_path: Path,
+    cloth_path: Path,
+    warped: Image.Image,
+    result_flat: Image.Image,
+    result_warped: Image.Image,
+) -> None:
+    """Side-by-side: inputs, DeCo without warped garment, DeCo with warped garment."""
+    import matplotlib.pyplot as plt
+
+    person = Image.open(person_path)
+    cloth = Image.open(cloth_path)
+    fig, axes = plt.subplots(1, 5, figsize=(20, 4))
+    axes[0].imshow(person)
+    axes[0].set_title("person")
+    axes[0].axis("off")
+    axes[1].imshow(cloth)
+    axes[1].set_title("cloth (flat)")
+    axes[1].axis("off")
+    axes[2].imshow(warped)
+    axes[2].set_title("warped garment")
+    axes[2].axis("off")
+    axes[3].imshow(result_flat)
+    axes[3].set_title("DeCo (flat only)")
+    axes[3].axis("off")
+    axes[4].imshow(result_warped)
+    axes[4].set_title("DeCo + warped")
+    axes[4].axis("off")
     _show_figure(fig)

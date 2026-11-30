@@ -36,6 +36,39 @@ def compute_pair_metrics(pred: Image.Image, gt: Image.Image) -> dict[str, float]
     return {"SSIM": ssim, "LPIPS": lpips, "L1": l1}
 
 
+def compute_fid_kid(gt_dir: Path, pred_dir: Path) -> dict[str, float]:
+    # clean-fid still calls scipy.linalg.sqrtm(..., disp=False) and unpacks a
+    # (matrix, info) tuple; SciPy >=1.16 dropped both. Patch before compute.
+    from cleanfid import fid as CleanFID
+    from scipy import linalg
+
+    def frechet_distance(mu1, sigma1, mu2, sigma2, eps=1e-6):
+        mu1 = np.atleast_1d(mu1)
+        mu2 = np.atleast_1d(mu2)
+        sigma1 = np.atleast_2d(sigma1)
+        sigma2 = np.atleast_2d(sigma2)
+        assert mu1.shape == mu2.shape, "Training and test mean vectors have different lengths"
+        assert sigma1.shape == sigma2.shape, "Training and test covariances have different dimensions"
+        diff = mu1 - mu2
+        covmean = linalg.sqrtm(sigma1.dot(sigma2))
+        if not np.isfinite(covmean).all():
+            print(f"fid calculation produces singular product; adding {eps} to diagonal of cov estimates")
+            offset = np.eye(sigma1.shape[0]) * eps
+            covmean = linalg.sqrtm((sigma1 + offset).dot(sigma2 + offset))
+        if np.iscomplexobj(covmean):
+            if not np.allclose(np.diagonal(covmean).imag, 0, atol=1e-3):
+                raise ValueError(f"Imaginary component {np.max(np.abs(covmean.imag))}")
+            covmean = covmean.real
+        return diff.dot(diff) + np.trace(sigma1) + np.trace(sigma2) - 2 * np.trace(covmean)
+
+    CleanFID.frechet_distance = frechet_distance
+
+    return {
+        "FID": CleanFID.compute_fid(str(gt_dir), str(pred_dir), device=DEVICE, num_workers=0),
+        "KID": CleanFID.compute_kid(str(gt_dir), str(pred_dir), device=DEVICE, num_workers=0) * 1000,
+    }
+
+
 def format_pair_metrics_report(label: str, metrics: dict[str, float]) -> str:
     lines = [
         f"==== Pair metrics ({label}):",

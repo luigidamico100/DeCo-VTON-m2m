@@ -14,5 +14,9 @@ safetensors
 opencv-python
 torchmetrics
 lpips
+clean-fid
+pycocotools
+# GP-VTON LFGP warping also needs a CUDA cupy build on the GPU machine, e.g. cupy-cuda12x
 -e .
 -e ./DeCo-VTON
+-e ./GP-VTON

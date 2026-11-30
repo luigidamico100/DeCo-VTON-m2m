@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import numpy as np
-from huggingface_hub import snapshot_download
 from PIL import Image
 from decovton.thirdparty.cloth_masker import AutoMasker
 
@@ -9,8 +8,8 @@ from decovton.thirdparty.cloth_masker import AutoMasker
 MASK_DEVICE = "cpu"
 
 
-def load_automasker(catvton_repo: str):
-    repo_path = Path(snapshot_download(repo_id=catvton_repo))
+def load_automasker(catvton_dir: Path | str):
+    repo_path = Path(catvton_dir)
     return AutoMasker(
         densepose_ckpt=str(repo_path / "DensePose"),
         schp_ckpt=str(repo_path / "SCHP"),

@@ -1,6 +1,8 @@
 import argparse
 import csv
 import json
+import logging
+import warnings
 from datetime import datetime
 from pathlib import Path
 
@@ -9,8 +11,19 @@ import torch
 from PIL import Image
 from tqdm import tqdm
 
+# Dependency noise during model load / first forward (not actionable in this PoC).
+warnings.filterwarnings("ignore", message=r"torch\.meshgrid: in an upcoming release")
+logging.getLogger("torch.fx._symbolic_trace").setLevel(logging.ERROR)
+
 from fashion_diffusion.agnostic_mask import generate_agnostic_mask, load_automasker
-from fashion_diffusion.config import CATVTON_HF_REPO, DECOVTON_HF_REPO, DECOVTON_HF_SUBFOLDER, DEVICE
+from fashion_diffusion.config import (
+    CATVTON_MODEL_DIR,
+    DECOVTON_MODEL_DIR,
+    DECOVTON_UNET_SUBFOLDER,
+    DEVICE,
+    SCHEDULER_MODEL_DIR,
+    VAE_MODEL_DIR,
+)
 from fashion_diffusion.decovton import (
     agnostic_mask_from_pair,
     load_pipeline,
@@ -19,15 +32,15 @@ from fashion_diffusion.decovton import (
     run_tryon,
     save_person_cloth_result,
 )
-from fashion_diffusion.metrics import compute_pair_metrics
-from fashion_diffusion.paths import DATA_DIR, OUTPUTS_DIR
+from fashion_diffusion.metrics import compute_fid_kid, compute_pair_metrics
+from fashion_diffusion.paths import DATA_DIR, MODEL_WEIGHTS_DIR, OUTPUTS_DIR
 
 DTYPE = torch.float16
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Batch DeCo-VTON eval on HR-VITON pairs (try-on + SSIM/LPIPS/L1).",
+        description="Batch DeCo-VTON eval on HR-VITON pairs (try-on + SSIM/LPIPS/L1/FID/KID).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Input (from FASHION_DIFFUSION_DATA_DIR / DATA_DIR):\n"
@@ -39,29 +52,19 @@ def parse_args() -> argparse.Namespace:
             "Output (under DATA_DIR/outputs):\n"
             f"  experiment: {OUTPUTS_DIR}/eval_tryon_<YYYYMMDD_HHMMSS>/\n"
             "              config.json, metrics.csv, mean_metrics.csv,\n"
-            "              paired_comparison/*.png, unpaired_comparison/*.png\n"
-            "              (+ paired_comparison_automask/, unpaired_comparison_automask/ when --mask-path=both)"
+            "              paired_comparison_dataset/, unpaired_comparison_dataset/,\n"
+            "              (and *_automask comparison variants),\n"
+            "              single_images/{paired,unpaired}_{dataset,automask}/{pred,gt}/\n"
+            "              (folders for selected --pairing x --mask-path modes)"
         ),
     )
     parser.add_argument("--n", type=int, default=3, help="Number of pairs to take from the split pair list (first N lines); -1 = all")
     parser.add_argument("--split", type=str, default="test", choices=["train", "test"], help="Dataset split; selects {split}_pairs.txt and DATA_DIR/{split}/...")
-    parser.add_argument(
-        "--pairing",
-        type=str,
-        default="both",
-        choices=["paired", "unpaired", "both"],
-        help="Which pairings to evaluate: unpaired from the list, paired (same-name cloth for first N people), or both",
-    )
+    parser.add_argument("--pairing", type=str, default="both", choices=["paired", "unpaired", "both"], help="Which pairings to evaluate: unpaired from the list, paired (same-name cloth for first N people), or both")
     parser.add_argument("--seed", type=int, default=42, help="RNG seed for diffusion sampling")
     parser.add_argument("--num-inference-steps", type=int, default=5, help="Diffusion denoising steps")
     parser.add_argument("--guidance-scale", type=float, default=2.5, help="Classifier-free guidance scale")
-    parser.add_argument(
-        "--mask-path",
-        type=str,
-        default="both",
-        choices=["dataset", "automask", "both"],
-        help="How to build the agnostic try-on mask: 'dataset' = HR-VITON agnostic-v3.2, 'automask' = AutoMasker (DensePose+SCHP), 'both' = run both",
-    )
+    parser.add_argument("--mask-path", type=str, default="both", choices=["dataset", "automask", "both"], help="How to build the agnostic try-on mask: 'dataset' = HR-VITON agnostic-v3.2, 'automask' = AutoMasker (DensePose+SCHP), 'both' = run both")
     parser.add_argument("--height", type=int, default=512, help="Try-on input height in pixels")
     parser.add_argument("--width", type=int, default=384, help="Try-on input width in pixels")
     return parser.parse_args()
@@ -73,10 +76,12 @@ def resolve_mask_modes(mask_path: str) -> list[str]:
     return [mask_path]
 
 
-def comparison_dir_name(pairing: str, mask_mode: str, mask_path_arg: str) -> str:
-    if mask_path_arg == "both" and mask_mode == "automask":
-        return f"{pairing}_comparison_automask"
-    return f"{pairing}_comparison"
+def comparison_dir_name(pairing: str, mask_mode: str) -> str:
+    return f"{pairing}_comparison_{mask_mode}"
+
+
+def single_images_mode_dir_name(pairing: str, mask_mode: str) -> str:
+    return f"{pairing}_{mask_mode}"
 
 
 def load_pairs(split: str, n: int, pairing: str, require_agnostic: bool) -> list[tuple[Path, Path, Path | None, str]]:
@@ -113,7 +118,7 @@ def masked_person_from_mask(person: Image.Image, mask_pil: Image.Image, height: 
     return Image.fromarray(out, mode="RGB")
 
 
-def run_one(pipe, person_path: Path, cloth_path: Path, agnostic_path: Path | None, comparison_path: Path, pairing: str, mask_mode: str, automasker, args: argparse.Namespace) -> dict:
+def run_one(pipe, person_path: Path, cloth_path: Path, agnostic_path: Path | None, comparison_path: Path, pred_path: Path, gt_path: Path, pairing: str, mask_mode: str, automasker, args: argparse.Namespace) -> dict:
     person = Image.open(person_path).convert("RGB")
     cloth = Image.open(cloth_path).convert("RGB")
     if mask_mode == "dataset":
@@ -147,6 +152,8 @@ def run_one(pipe, person_path: Path, cloth_path: Path, agnostic_path: Path | Non
         scores = f"LPIPS={metrics['LPIPS']:.3f}  L1={metrics['L1']:.3f}"
     figure_title = f"{header}\n{sample}\n{scores}"
     save_person_cloth_result(person, cloth, agnostic, mask_pil, result, comparison_path, agnostic_title, mask_title, figure_title)
+    result.save(pred_path)
+    person.resize((args.width, args.height), Image.LANCZOS).save(gt_path)
     return metrics
 
 
@@ -159,12 +166,21 @@ def main() -> None:
 
     mask_modes = resolve_mask_modes(args.mask_path)
     pairing_modes = ["paired", "unpaired"] if args.pairing == "both" else [args.pairing]
+    single_images_dir = experiment_dir / "single_images"
+    single_images_dir.mkdir()
     comparison_dirs = {}
+    pred_dirs = {}
+    gt_dirs = {}
     for pairing in pairing_modes:
         for mask_mode in mask_modes:
-            dir_name = comparison_dir_name(pairing, mask_mode, args.mask_path)
-            comparison_dirs[(pairing, mask_mode)] = experiment_dir / dir_name
+            comparison_dirs[(pairing, mask_mode)] = experiment_dir / comparison_dir_name(pairing, mask_mode)
             comparison_dirs[(pairing, mask_mode)].mkdir()
+            mode_dir = single_images_dir / single_images_mode_dir_name(pairing, mask_mode)
+            mode_dir.mkdir()
+            pred_dirs[(pairing, mask_mode)] = mode_dir / "pred"
+            pred_dirs[(pairing, mask_mode)].mkdir()
+            gt_dirs[(pairing, mask_mode)] = mode_dir / "gt"
+            gt_dirs[(pairing, mask_mode)].mkdir()
     metrics_path = experiment_dir / "metrics.csv"
 
     config = {
@@ -177,8 +193,9 @@ def main() -> None:
         "mask_path": args.mask_path,
         "height": args.height,
         "width": args.width,
-        "hf_repo": DECOVTON_HF_REPO,
-        "hf_subfolder": DECOVTON_HF_SUBFOLDER,
+        "model_weights_dir": str(MODEL_WEIGHTS_DIR),
+        "decovton_model_dir": str(DECOVTON_MODEL_DIR),
+        "decovton_unet_subfolder": DECOVTON_UNET_SUBFOLDER,
         "dtype": str(DTYPE).replace("torch.", ""),
         "device": DEVICE,
     }
@@ -191,10 +208,10 @@ def main() -> None:
 
     automasker = None
     if "automask" in mask_modes:
-        print(f"==== Loading AutoMasker from {CATVTON_HF_REPO}")
-        automasker = load_automasker(CATVTON_HF_REPO)
+        print(f"==== Loading AutoMasker from {CATVTON_MODEL_DIR}")
+        automasker = load_automasker(CATVTON_MODEL_DIR)
 
-    pipe = load_pipeline(DECOVTON_HF_REPO, DECOVTON_HF_SUBFOLDER, DTYPE)
+    pipe = load_pipeline(DECOVTON_MODEL_DIR, DECOVTON_UNET_SUBFOLDER, DTYPE, VAE_MODEL_DIR, SCHEDULER_MODEL_DIR)
     pipe.set_progress_bar_config(disable=True)
 
     jobs = []
@@ -202,17 +219,20 @@ def main() -> None:
         for mask_mode in mask_modes:
             jobs.append((pair_i, person_path, cloth_path, agnostic_path, pairing, mask_mode))
 
-    fieldnames = ["index", "person", "cloth", "pairing", "mask_path", "SSIM", "LPIPS", "L1", "comparison"]
+    # Arrow suffixes match paper tables: ↑ higher-is-better, ↓ lower-is-better.
+    fieldnames = ["index", "person", "cloth", "pairing", "mask_path", "SSIM↑", "LPIPS↓", "L1↓", "comparison"]
     rows = []
     with metrics_path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         for i, (pair_i, person_path, cloth_path, agnostic_path, pairing, mask_mode) in enumerate(tqdm(jobs, desc="try-on")):
             result_name = f"{pair_i:05d}_{person_path.stem}__{cloth_path.stem}.png"
-            dir_name = comparison_dir_name(pairing, mask_mode, args.mask_path)
+            dir_name = comparison_dir_name(pairing, mask_mode)
             comparison_rel = f"{dir_name}/{result_name}"
             comparison_path = comparison_dirs[(pairing, mask_mode)] / result_name
-            metrics = run_one(pipe, person_path, cloth_path, agnostic_path, comparison_path, pairing, mask_mode, automasker, args)
+            pred_path = pred_dirs[(pairing, mask_mode)] / result_name
+            gt_path = gt_dirs[(pairing, mask_mode)] / result_name
+            metrics = run_one(pipe, person_path, cloth_path, agnostic_path, comparison_path, pred_path, gt_path, pairing, mask_mode, automasker, args)
             # Paper reports SSIM only for paired evaluation.
             ssim = metrics["SSIM"] if pairing == "paired" else ""
             row = {
@@ -221,19 +241,17 @@ def main() -> None:
                 "cloth": cloth_path.name,
                 "pairing": pairing,
                 "mask_path": mask_mode,
-                "SSIM": ssim,
-                "LPIPS": metrics["LPIPS"],
-                "L1": metrics["L1"],
+                "SSIM↑": ssim,
+                "LPIPS↓": metrics["LPIPS"],
+                "L1↓": metrics["L1"],
                 "comparison": comparison_rel,
             }
             writer.writerow(row)
             f.flush()
             rows.append(row)
-            ssim_msg = f"  SSIM={ssim:.4f}" if pairing == "paired" else ""
-            tqdm.write(f"\t[{i + 1}/{len(jobs)}] {pairing}/{mask_mode} {person_path.name} + {cloth_path.name}{ssim_msg}  LPIPS={row['LPIPS']:.4f}  L1={row['L1']:.4f}")
 
     mean_path = experiment_dir / "mean_metrics.csv"
-    mean_fieldnames = ["pairing", "mask_path", "n", "SSIM", "LPIPS", "L1"]
+    mean_fieldnames = ["pairing", "mask_path", "n", "SSIM↑", "LPIPS↓", "L1↓", "FID↓", "KID↓"]
     with mean_path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=mean_fieldnames)
         writer.writeheader()
@@ -242,17 +260,29 @@ def main() -> None:
                 mode_rows = [r for r in rows if r["pairing"] == pairing and r["mask_path"] == mask_mode]
                 if not mode_rows:
                     continue
-                mean_lpips = sum(r["LPIPS"] for r in mode_rows) / len(mode_rows)
-                mean_l1 = sum(r["L1"] for r in mode_rows) / len(mode_rows)
+                mean_lpips = sum(r["LPIPS↓"] for r in mode_rows) / len(mode_rows)
+                mean_l1 = sum(r["L1↓"] for r in mode_rows) / len(mode_rows)
                 mean_ssim = ""
                 if pairing == "paired":
-                    mean_ssim = sum(r["SSIM"] for r in mode_rows) / len(mode_rows)
-                writer.writerow({"pairing": pairing, "mask_path": mask_mode, "n": len(mode_rows), "SSIM": mean_ssim, "LPIPS": mean_lpips, "L1": mean_l1})
+                    mean_ssim = sum(r["SSIM↑"] for r in mode_rows) / len(mode_rows)
+                set_metrics = compute_fid_kid(gt_dirs[(pairing, mask_mode)], pred_dirs[(pairing, mask_mode)])
+                writer.writerow({
+                    "pairing": pairing,
+                    "mask_path": mask_mode,
+                    "n": len(mode_rows),
+                    "SSIM↑": mean_ssim,
+                    "LPIPS↓": mean_lpips,
+                    "L1↓": mean_l1,
+                    "FID↓": set_metrics["FID"],
+                    "KID↓": set_metrics["KID"],
+                })
                 print(f"==== Mean metrics ({pairing}, {mask_mode}, n={len(mode_rows)}):")
                 if pairing == "paired":
-                    print(f"\tSSIM:  {mean_ssim:.4f}")
-                print(f"\tLPIPS: {mean_lpips:.4f}")
-                print(f"\tL1:    {mean_l1:.4f}")
+                    print(f"\tSSIM↑:  {mean_ssim:.4f}")
+                print(f"\tLPIPS↓: {mean_lpips:.4f}")
+                print(f"\tL1↓:    {mean_l1:.4f}")
+                print(f"\tFID↓:   {set_metrics['FID']:.4f}")
+                print(f"\tKID↓:   {set_metrics['KID']:.4f}")
     print(f"==== Experiment dir: {experiment_dir}")
 
 
