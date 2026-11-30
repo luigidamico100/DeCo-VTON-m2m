@@ -16,6 +16,7 @@ else:
     DEVICE = "cpu"
 
 # Local DeCo-VTON try-on weights under FASHION_DIFFUSION_MODEL_WEIGHTS_DIR (UNet under DECOVTON_UNET_SUBFOLDER).
+# Missing weights are downloaded into that dir on first load (see fashion_diffusion.weights).
 # Upstream release: https://huggingface.co/levinna/DeCo-VTON
 
 # Preprocess checkpoints only (not the CatVTON try-on model) for AutoMasker agnostic-mask generation.
@@ -24,7 +25,7 @@ else:
 #   Two SCHP heads, same architecture, different label taxonomies (combined with bitwise OR for the mask):
 #   - ATR (Active Template Regression, ~18 classes): e.g. Belt, Bag; no Coat/Jumpsuits/Socks/Glove.
 #   - LIP (Look Into Person, ~20 classes): e.g. Coat, Glove, Socks, Jumpsuits; no Belt/Bag.
-# Together they build the cloth-agnostic mask. Local copy under MODEL_WEIGHTS_DIR/CatVTON.
+# Together they build the cloth-agnostic mask. Cached under MODEL_WEIGHTS_DIR/CatVTON on first load.
 # Upstream: https://huggingface.co/zhengchong/CatVTON
 
 # GP-VTON LFGP warping (VITON-HD 512). Upstream: https://github.com/xiezhy6/GP-VTON

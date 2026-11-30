@@ -9,6 +9,7 @@ from PIL import Image
 from decovton import DeCoVTONPipeline
 
 from fashion_diffusion.config import DEVICE
+from fashion_diffusion.weights import ensure_decovton_dir, ensure_scheduler_dir, ensure_vae_dir
 
 DIFF_THRESHOLD = 30
 
@@ -32,6 +33,9 @@ def load_pipeline(
     vae_dir: Path | str,
     scheduler_dir: Path | str,
 ) -> DeCoVTONPipeline:
+    ensure_decovton_dir()
+    ensure_vae_dir()
+    ensure_scheduler_dir()
     pipe = DeCoVTONPipeline.from_vton_checkpoint(
         hf_repo=str(model_dir),
         subfolder=unet_subfolder,
@@ -89,14 +93,15 @@ def run_tryon(
     guidance_scale: float = 2.5,
     seed: int = 42,
     warped_garment: torch.Tensor | None = None,
-) -> Image.Image:
+) -> list[Image.Image]:
     device = pipe.device
     dtype = pipe.unet.dtype
     condition = condition.to(device=device, dtype=dtype)
     mask = mask.to(device=device, dtype=dtype)
     if warped_garment is not None:
         warped_garment = warped_garment.to(device=device, dtype=dtype)
-    generator = torch.Generator(device=device).manual_seed(seed)
+    batch_size = condition.shape[0]
+    generator = [torch.Generator(device=device).manual_seed(seed) for _ in range(batch_size)]
     results, _ = pipe(
         condition_image=condition,
         mask=mask,
@@ -109,7 +114,7 @@ def run_tryon(
         eta=1.0,
         concat_mode="latent",
     )
-    return results[0]
+    return results
 
 
 def save_result(image: Image.Image, path: Path) -> Path:

@@ -11,6 +11,7 @@ diffusers
 transformers
 accelerate
 safetensors
+huggingface_hub
 opencv-python
 torchmetrics
 lpips

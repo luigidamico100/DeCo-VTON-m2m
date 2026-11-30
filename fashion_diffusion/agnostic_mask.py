@@ -4,11 +4,14 @@ import numpy as np
 from PIL import Image
 from decovton.thirdparty.cloth_masker import AutoMasker
 
+from fashion_diffusion.weights import ensure_catvton_dir
+
 # DensePose/SCHP adaptive pool: non-divisible sizes not implemented on MPS.
 MASK_DEVICE = "cpu"
 
 
 def load_automasker(catvton_dir: Path | str):
+    ensure_catvton_dir()
     repo_path = Path(catvton_dir)
     return AutoMasker(
         densepose_ckpt=str(repo_path / "DensePose"),
