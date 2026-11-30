@@ -2,6 +2,7 @@ import argparse
 import csv
 import json
 import logging
+import time
 import warnings
 from datetime import datetime
 from pathlib import Path
@@ -164,6 +165,7 @@ def save_one(prepared: dict, result: Image.Image, person_path: Path, cloth_path:
 
 
 def main() -> None:
+    t0 = time.perf_counter()
     args = parse_args()
     print(f"==== Device: {DEVICE}")
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -308,6 +310,8 @@ def main() -> None:
                 print(f"\tFID↓:   {set_metrics['FID']:.4f}")
                 print(f"\tKID↓:   {set_metrics['KID']:.4f}")
     print(f"==== Experiment dir: {experiment_dir}")
+    elapsed_min = (time.perf_counter() - t0) / 60
+    print(f"==== Total time: {elapsed_min:.2f} min")
 
 
 if __name__ == "__main__":
