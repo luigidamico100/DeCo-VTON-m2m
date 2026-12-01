@@ -42,12 +42,12 @@ After imports, include a dedicated early code cell that:
 2. **Defines and prints output paths** — every file/dir the notebook writes (omit if read-only / visualization-only)
 
 ```python
-from fashion_diffusion.paths import DATA_DIR
+from fashion_diffusion.paths import DATA_DIR, OUTPUTS_DIR
 
 # Input / output paths — defined here in the notebook
 images_dir = DATA_DIR / "images"
 metadata_path = DATA_DIR / "metadata.csv"
-outputs_dir = DATA_DIR / "outputs" / "eda"
+outputs_dir = OUTPUTS_DIR / "eda"
 
 print("==== Input paths:")
 print(f"\timages_dir: {images_dir}")

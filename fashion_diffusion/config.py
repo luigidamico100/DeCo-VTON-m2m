@@ -15,7 +15,7 @@ elif torch.backends.mps.is_available():
 else:
     DEVICE = "cpu"
 
-# Local DeCo-VTON try-on weights under FASHION_DIFFUSION_MODEL_WEIGHTS_DIR (UNet under DECOVTON_UNET_SUBFOLDER).
+# Local DeCo-VTON try-on weights under MODEL_WEIGHTS_DIR (UNet under DECOVTON_UNET_SUBFOLDER).
 # Missing weights are downloaded into that dir on first load (see fashion_diffusion.weights).
 # Upstream release: https://huggingface.co/levinna/DeCo-VTON
 
@@ -27,8 +27,3 @@ else:
 #   - LIP (Look Into Person, ~20 classes): e.g. Coat, Glove, Socks, Jumpsuits; no Belt/Bag.
 # Together they build the cloth-agnostic mask. Cached under MODEL_WEIGHTS_DIR/CatVTON on first load.
 # Upstream: https://huggingface.co/zhengchong/CatVTON
-
-# GP-VTON LFGP warping (VITON-HD 512). Upstream: https://github.com/xiezhy6/GP-VTON
-# Requires CUDA + cupy. Checkpoint: fashion_diffusion.paths.gpvton_warp_checkpoint()
-GPVTON_RESOLUTION = 512
-GPVTON_CLOTH_TYPE = "upper"

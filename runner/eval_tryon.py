@@ -30,6 +30,7 @@ from fashion_diffusion.decovton import (
     load_pipeline,
     prepare_inputs,
     prepare_inputs_from_mask,
+    repaint,
     run_tryon,
     save_person_cloth_result,
 )
@@ -44,13 +45,13 @@ def parse_args() -> argparse.Namespace:
         description="Batch DeCo-VTON eval on HR-VITON pairs (try-on + SSIM/LPIPS/L1/FID/KID).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "Input (from FASHION_DIFFUSION_DATA_DIR / DATA_DIR):\n"
+            "Input (from DATA_DIR):\n"
             f"  pair list:  {DATA_DIR}/{{split}}_pairs.txt\n"
             f"  person:     {DATA_DIR}/{{split}}/image/<person>.jpg\n"
             f"  cloth:      {DATA_DIR}/{{split}}/cloth/<cloth>.jpg\n"
             f"  agnostic:   {DATA_DIR}/{{split}}/agnostic-v3.2/<person>.jpg  (when --mask-path includes dataset)\n"
             "\n"
-            "Output (under DATA_DIR/outputs):\n"
+            "Output (under OUTPUTS_DIR):\n"
             f"  experiment: {OUTPUTS_DIR}/eval_tryon_<YYYYMMDD_HHMMSS>/\n"
             "              config.json, metrics.csv, mean_metrics.csv,\n"
             "              paired_comparison_dataset/, unpaired_comparison_dataset/,\n"
@@ -69,6 +70,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--height", type=int, default=512, help="Try-on input height in pixels")
     parser.add_argument("--width", type=int, default=384, help="Try-on input width in pixels")
     parser.add_argument("--batch-size", type=int, default=1, help="Number of try-on samples per diffusion forward")
+    parser.add_argument("--repaint", action=argparse.BooleanOptionalAction, default=True, help="Blend generated garment onto original person with a soft mask (default: on; use --no-repaint to disable)")
     return parser.parse_args()
 
 
@@ -202,6 +204,7 @@ def main() -> None:
         "height": args.height,
         "width": args.width,
         "batch_size": args.batch_size,
+        "repaint": args.repaint,
         "model_weights_dir": str(MODEL_WEIGHTS_DIR),
         "decovton_model_dir": str(DECOVTON_MODEL_DIR),
         "decovton_unet_subfolder": DECOVTON_UNET_SUBFOLDER,
@@ -251,13 +254,17 @@ def main() -> None:
                 seed=args.seed,
             )
             for j, (pair_i, person_path, cloth_path, agnostic_path, pairing, mask_mode) in enumerate(chunk):
+                result = results[j]
+                if args.repaint:
+                    prepared = prepared_list[j]
+                    result = repaint(prepared["person"], prepared["mask_pil"], result)
                 result_name = f"{pair_i:05d}_{person_path.stem}__{cloth_path.stem}.png"
                 dir_name = comparison_dir_name(pairing, mask_mode)
                 comparison_rel = f"{dir_name}/{result_name}"
                 comparison_path = comparison_dirs[(pairing, mask_mode)] / result_name
                 pred_path = pred_dirs[(pairing, mask_mode)] / result_name
                 gt_path = gt_dirs[(pairing, mask_mode)] / result_name
-                metrics = save_one(prepared_list[j], results[j], person_path, cloth_path, pairing, mask_mode, comparison_path, pred_path, gt_path, args)
+                metrics = save_one(prepared_list[j], result, person_path, cloth_path, pairing, mask_mode, comparison_path, pred_path, gt_path, args)
                 # Paper reports SSIM only for paired evaluation.
                 ssim = metrics["SSIM"] if pairing == "paired" else ""
                 row = {

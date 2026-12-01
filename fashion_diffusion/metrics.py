@@ -23,7 +23,8 @@ def _pil_to_tensor(image: Image.Image, size: tuple[int, int]) -> torch.Tensor:
 
 
 def compute_pair_metrics(pred: Image.Image, gt: Image.Image) -> dict[str, float]:
-    width, height = gt.convert("RGB").size
+    # Compare at model output resolution (paper / CatVTON 512 eval): resize GT to pred, never upscale pred to native GT.
+    width, height = pred.convert("RGB").size
     pred_t = _pil_to_tensor(pred, (width, height)).to(DEVICE)
     gt_t = _pil_to_tensor(gt, (width, height)).to(DEVICE)
 

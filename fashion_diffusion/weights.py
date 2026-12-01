@@ -1,4 +1,4 @@
-"""Download missing model weights into FASHION_DIFFUSION_MODEL_WEIGHTS_DIR and reuse them afterward."""
+"""Download missing model weights into MODEL_WEIGHTS_DIR and reuse them afterward."""
 
 from pathlib import Path
 

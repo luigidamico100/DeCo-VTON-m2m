@@ -1,11 +1,11 @@
 ---
-description: All dataset / data-root paths live in fashion_diffusion/paths.py (DATA_DIR and MODEL_WEIGHTS_DIR from .env).
+description: All dataset / data-root paths live in fashion_diffusion/paths.py (DATA_DIR, OUTPUTS_DIR, MODEL_WEIGHTS_DIR from .env).
 alwaysApply: true
 ---
 
 # Data paths
 
-All dataset / file / directory **roots** for this project live in `fashion_diffusion/paths.py` (today: `DATA_DIR` from `FASHION_DIFFUSION_DATA_DIR`, `MODEL_WEIGHTS_DIR` from `FASHION_DIFFUSION_MODEL_WEIGHTS_DIR` in `.env`).
+All dataset / file / directory **roots** for this project live in `fashion_diffusion/paths.py` (today: `DATA_DIR`, `OUTPUTS_DIR`, and `MODEL_WEIGHTS_DIR` from the same-named vars in `.env`).
 
 ## Do
 
