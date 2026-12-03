@@ -18,5 +18,12 @@ torchmetrics
 lpips
 clean-fid
 pycocotools
+fvcore
+iopath
+yacs
+omegaconf
 -e .
 -e ./DeCo-VTON
+# AutoMasker (DensePose) — install after torch, with --no-build-isolation:
+#   pip install --no-build-isolation 'git+https://github.com/facebookresearch/detectron2.git'
+#   pip install --no-build-isolation 'git+https://github.com/facebookresearch/detectron2.git#subdirectory=projects/DensePose'

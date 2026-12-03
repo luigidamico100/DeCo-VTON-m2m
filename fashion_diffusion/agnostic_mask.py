@@ -1,14 +1,14 @@
 from pathlib import Path
 
 import numpy as np
+import torch
 from PIL import Image
-from decovton.thirdparty.cloth_masker import AutoMasker
-from thirdparty.cloth_masker import ATR_MAPPING, LIP_MAPPING, MASK_CLOTH_PARTS, part_mask_of
+from thirdparty.cloth_masker import ATR_MAPPING, AutoMasker, LIP_MAPPING, MASK_CLOTH_PARTS, part_mask_of
 
 from fashion_diffusion.weights import ensure_catvton_dir
 
-# DensePose/SCHP adaptive pool: non-divisible sizes not implemented on MPS.
-MASK_DEVICE = "cpu"
+# DensePose/SCHP adaptive pool: non-divisible sizes not implemented on MPS — skip MPS, use cuda or cpu.
+MASK_DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def load_automasker(catvton_dir: Path | str):
