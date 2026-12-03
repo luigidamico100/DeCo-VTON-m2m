@@ -14,15 +14,27 @@ def load_unpaired_pairs(split: str, n: int) -> list[tuple[str, str]]:
 
 
 def agnostic_mask_path(split: str, person_name: str) -> Path:
-    return AUTOMASK_WORN_DIR / split / "agnostic" / f"{Path(person_name).stem}.png"
+    return AUTOMASK_WORN_DIR / split / "agnostic" / "outputs" / f"{Path(person_name).stem}.png"
+
+
+def agnostic_mask_visualization_path(split: str, person_name: str) -> Path:
+    return AUTOMASK_WORN_DIR / split / "agnostic" / "visualizations" / f"{Path(person_name).stem}.png"
 
 
 def worn_cloth_path(split: str, person_name: str) -> Path:
-    return AUTOMASK_WORN_DIR / split / "worn_cloth" / f"{Path(person_name).stem}.png"
+    return AUTOMASK_WORN_DIR / split / "worn_cloth" / "outputs" / f"{Path(person_name).stem}.png"
+
+
+def worn_cloth_visualization_path(split: str, person_name: str) -> Path:
+    return AUTOMASK_WORN_DIR / split / "worn_cloth" / "visualizations" / f"{Path(person_name).stem}.png"
 
 
 def teacher_gt_path(split: str, person1_name: str, person2_name: str) -> Path:
-    return TEACHER_GT_DIR / split / f"{Path(person1_name).stem}__{Path(person2_name).stem}.png"
+    return TEACHER_GT_DIR / split / "outputs" / f"{Path(person1_name).stem}__{Path(person2_name).stem}.png"
+
+
+def teacher_gt_visualization_path(split: str, person1_name: str, person2_name: str) -> Path:
+    return TEACHER_GT_DIR / split / "visualizations" / f"{Path(person1_name).stem}__{Path(person2_name).stem}.png"
 
 
 def teacher_config_path() -> Path:

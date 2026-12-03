@@ -37,19 +37,35 @@ def predict_densepose_iuv(automasker, image_path: Path) -> tuple[np.ndarray, np.
     return automasker.densepose_processor.predict_iuv(str(image_path), resize=1024)
 
 
-def extract_worn_cloth(automasker, person_path: Path, mask_type: str) -> Image.Image:
-    """Isolate the worn garment on a white background using AutoMasker SCHP cloth labels."""
-    preprocess = automasker.preprocess_image(str(person_path))
-    schp_atr = np.asarray(preprocess["schp_atr"])
-    schp_lip = np.asarray(preprocess["schp_lip"])
+# Matches HR-VITON flat `cloth/` studio background (RGB 246).
+WORN_CLOTH_BACKGROUND = 246
+
+
+def worn_cloth_from_schp(person_path: Path, schp_atr: Image.Image, schp_lip: Image.Image, mask_type: str) -> Image.Image:
+    """Isolate the worn garment on a light-gray background from SCHP ATR/LIP label maps."""
+    atr = np.asarray(schp_atr)
+    lip = np.asarray(schp_lip)
     cloth_parts = MASK_CLOTH_PARTS[mask_type]
-    cloth_mask = part_mask_of(cloth_parts, schp_atr, ATR_MAPPING) | part_mask_of(cloth_parts, schp_lip, LIP_MAPPING)
+    cloth_mask = part_mask_of(cloth_parts, atr, ATR_MAPPING) | part_mask_of(cloth_parts, lip, LIP_MAPPING)
     cloth_on = cloth_mask.astype(bool)
     h, w = cloth_on.shape
     person = np.asarray(Image.open(person_path).convert("RGB").resize((w, h), Image.LANCZOS))
-    white = np.full_like(person, 255)
-    out = np.where(cloth_on[..., None], person, white)
+    background = np.full_like(person, WORN_CLOTH_BACKGROUND)
+    out = np.where(cloth_on[..., None], person, background)
     return Image.fromarray(out.astype(np.uint8))
+
+
+def extract_worn_cloth(automasker, person_path: Path, mask_type: str) -> Image.Image:
+    """Isolate the worn garment; runs DensePose+SCHP preprocess for this person only."""
+    preprocess = automasker.preprocess_image(str(person_path))
+    return worn_cloth_from_schp(person_path, preprocess["schp_atr"], preprocess["schp_lip"], mask_type)
+
+
+def generate_mask_and_worn_cloth(automasker, person_path: Path, mask_type: str) -> tuple[Image.Image, Image.Image]:
+    """Agnostic mask + worn cloth from a single DensePose+SCHP preprocess pass."""
+    steps = automasker(str(person_path), mask_type)
+    cloth = worn_cloth_from_schp(person_path, steps["schp_atr"], steps["schp_lip"], mask_type)
+    return steps["mask"], cloth
 
 
 def show_worn_cloth(person_path: Path, cloth_pil: Image.Image) -> None:
@@ -65,6 +81,27 @@ def show_worn_cloth(person_path: Path, cloth_pil: Image.Image) -> None:
     axes[1].set_title(f"worn cloth {np.asarray(cloth).shape}")
     axes[1].axis("off")
     _show_figure(fig)
+
+
+def save_input_output_figure(person_path: Path, output_pil: Image.Image, save_path: Path, output_title: str) -> None:
+    """Save a two-panel figure: original person image | step output."""
+    import matplotlib.pyplot as plt
+
+    person = Image.open(person_path).convert("RGB")
+    fig, axes = plt.subplots(1, 2, figsize=(8, 4))
+    axes[0].imshow(person)
+    axes[0].set_title("original")
+    axes[0].axis("off")
+    if output_pil.mode == "L":
+        axes[1].imshow(np.asarray(output_pil), cmap="gray", interpolation="nearest")
+    else:
+        axes[1].imshow(output_pil.convert("RGB"))
+    axes[1].set_title(output_title)
+    axes[1].axis("off")
+    fig.tight_layout()
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, bbox_inches="tight")
+    plt.close(fig)
 
 
 def _uv_false_color(i_map: np.ndarray, u_map: np.ndarray, v_map: np.ndarray) -> np.ndarray:

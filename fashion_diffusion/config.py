@@ -15,6 +15,10 @@ elif torch.backends.mps.is_available():
 else:
     DEVICE = "cpu"
 
+# Fixed try-on / training resolution (VITON-HD-512).
+HEIGHT = 512
+WIDTH = 384
+
 # Local DeCo-VTON try-on weights under MODEL_WEIGHTS_DIR (UNet under DECOVTON_UNET_SUBFOLDER).
 # Missing weights are downloaded into that dir on first load (see fashion_diffusion.weights).
 # Upstream release: https://huggingface.co/levinna/DeCo-VTON

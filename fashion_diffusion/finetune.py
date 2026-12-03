@@ -8,7 +8,8 @@ from peft.utils import get_peft_model_state_dict, set_peft_model_state_dict
 from PIL import Image
 from safetensors.torch import load_file, save_file
 
-from fashion_diffusion.m2m import SPLITS, agnostic_mask_path, load_unpaired_pairs, teacher_gt_path, worn_cloth_path
+from fashion_diffusion.config import DEVICE, HEIGHT, WIDTH
+from fashion_diffusion.m2m import agnostic_mask_path, load_unpaired_pairs, teacher_gt_path, worn_cloth_path
 from fashion_diffusion.paths import DATA_DIR
 
 LORA_FILENAME = "unet_lora.safetensors"
@@ -17,11 +18,14 @@ LORA_TARGET_MODULES = ["attn1.to_q", "attn1.to_k", "attn1.to_v", "attn1.to_out.0
 
 
 class M2MTrainDataset(torch.utils.data.Dataset):
-    """Unpaired m2m samples from train and test: person1 + step-01 mask, person2 worn cloth (step 01) as condition, step-02 g2m teacher image as target."""
+    """Unpaired m2m samples: person1 + step-01 mask, person2 worn cloth (step 01) as condition, step-02 g2m teacher image as target.
 
-    def __init__(self, n: int, height: int, width: int):
+    Callers choose which HR-VITON splits to include (step 03 trains on train only; test is held out for eval loss).
+    """
+
+    def __init__(self, n: int, splits: tuple[str, ...] = ("train",)):
         self.samples = []
-        for split in SPLITS:
+        for split in splits:
             for person1_name, person2_name in load_unpaired_pairs(split, n):
                 person_path = DATA_DIR / split / "image" / person1_name
                 cloth_path = worn_cloth_path(split, person2_name)
@@ -31,8 +35,6 @@ class M2MTrainDataset(torch.utils.data.Dataset):
                     if not path.is_file():
                         raise FileNotFoundError(path)
                 self.samples.append((person_path, cloth_path, mask_path, target_path))
-        self.height = height
-        self.width = width
         self.vae_proc = VaeImageProcessor(vae_scale_factor=8)
         self.mask_proc = VaeImageProcessor(vae_scale_factor=8, do_normalize=False, do_binarize=True, do_convert_grayscale=True)
 
@@ -41,10 +43,10 @@ class M2MTrainDataset(torch.utils.data.Dataset):
 
     def __getitem__(self, i: int) -> dict:
         person_path, cloth_path, mask_path, target_path = self.samples[i]
-        person = self.vae_proc.preprocess(Image.open(person_path).convert("RGB"), self.height, self.width)[0]
-        cloth = self.vae_proc.preprocess(Image.open(cloth_path).convert("RGB"), self.height, self.width)[0]
-        mask = self.mask_proc.preprocess(Image.open(mask_path).convert("L"), self.height, self.width)[0]
-        target = self.vae_proc.preprocess(Image.open(target_path).convert("RGB"), self.height, self.width)[0]
+        person = self.vae_proc.preprocess(Image.open(person_path).convert("RGB"), HEIGHT, WIDTH)[0]
+        cloth = self.vae_proc.preprocess(Image.open(cloth_path).convert("RGB"), HEIGHT, WIDTH)[0]
+        mask = self.mask_proc.preprocess(Image.open(mask_path).convert("L"), HEIGHT, WIDTH)[0]
+        target = self.vae_proc.preprocess(Image.open(target_path).convert("RGB"), HEIGHT, WIDTH)[0]
         return {"person": person, "cloth": cloth, "mask": mask, "target": target}
 
 
@@ -85,6 +87,39 @@ def training_loss(unet, vae, scheduler, batch: dict, garment_dropout: float) -> 
 
     pred = unet(torch.cat([z_t, mask_lat, cond], dim=1), t, encoder_hidden_states=None, return_dict=False)[0]
     return F.mse_loss(pred[:, :, :h].float(), eps[:, :, :h].float())
+
+
+def mean_loss(unet, vae, scheduler, loader: torch.utils.data.DataLoader) -> float:
+    """Mean noise-prediction loss over a loader (no garment dropout)."""
+    was_training = unet.training
+    unet.eval()
+    total = 0.0
+    n = 0
+    with torch.no_grad():
+        for batch in loader:
+            with torch.autocast(device_type=DEVICE, dtype=torch.bfloat16, enabled=DEVICE == "cuda"):
+                loss = training_loss(unet, vae, scheduler, batch, garment_dropout=0.0)
+            total += loss.item() * batch["person"].shape[0]
+            n += batch["person"].shape[0]
+    if was_training:
+        unet.train()
+    return total / n
+
+
+def save_loss_plot(steps: list[int], train_losses: list[float], test_losses: list[float], save_path: Path) -> None:
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ax.plot(steps, train_losses, label="train", marker="o")
+    ax.plot(steps, test_losses, label="test", marker="o")
+    ax.set_xlabel("step")
+    ax.set_ylabel("loss")
+    ax.set_title("m2m LoRA training loss")
+    ax.legend()
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(save_path, bbox_inches="tight")
+    plt.close(fig)
 
 
 def save_lora(unet, out_dir: Path) -> Path:

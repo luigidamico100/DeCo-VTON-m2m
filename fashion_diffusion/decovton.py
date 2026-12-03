@@ -8,7 +8,7 @@ from diffusers.image_processor import VaeImageProcessor
 from PIL import Image, ImageFilter
 from decovton import DeCoVTONPipeline
 
-from fashion_diffusion.config import DEVICE
+from fashion_diffusion.config import DEVICE, HEIGHT, WIDTH
 from fashion_diffusion.weights import ensure_decovton_dir, ensure_scheduler_dir, ensure_vae_dir
 
 DIFF_THRESHOLD = 30
@@ -54,7 +54,7 @@ def agnostic_mask_from_pair(person_pil: Image.Image, agnostic_pil: Image.Image, 
     return Image.fromarray(mask, mode="L")
 
 
-def prepare_inputs(person_path: Path, cloth_path: Path, agnostic_path: Path, height: int = 512, width: int = 384) -> tuple[torch.Tensor, torch.Tensor]:
+def prepare_inputs(person_path: Path, cloth_path: Path, agnostic_path: Path, height: int = HEIGHT, width: int = WIDTH) -> tuple[torch.Tensor, torch.Tensor]:
     person_pil = Image.open(person_path).convert("RGB")
     cloth_pil = Image.open(cloth_path).convert("RGB")
     agnostic_pil = Image.open(agnostic_path).convert("RGB")
@@ -68,7 +68,7 @@ def _as_rgb_pil(image: Path | Image.Image) -> Image.Image:
     return Image.open(image).convert("RGB")
 
 
-def prepare_inputs_from_mask(person_path: Path, cloth: Path | Image.Image, mask_pil: Image.Image, height: int = 512, width: int = 384) -> tuple[torch.Tensor, torch.Tensor]:
+def prepare_inputs_from_mask(person_path: Path, cloth: Path | Image.Image, mask_pil: Image.Image, height: int = HEIGHT, width: int = WIDTH) -> tuple[torch.Tensor, torch.Tensor]:
     vae_proc = VaeImageProcessor(vae_scale_factor=8)
     mask_proc = VaeImageProcessor(vae_scale_factor=8, do_normalize=False, do_binarize=True, do_convert_grayscale=True)
 
@@ -147,6 +147,83 @@ def save_gt_vs_result(gt: Image.Image, result: Image.Image, path: Path) -> Path:
     axes[1].set_title("generated")
     axes[1].axis("off")
     fig.tight_layout()
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
+def save_gt_vs_predictions(
+    person1: Image.Image,
+    person2: Image.Image,
+    base_model: Image.Image,
+    finetuned_model: Image.Image,
+    gt: Image.Image,
+    path: Path,
+    figure_title: str,
+    base_model_title: str,
+    finetuned_model_title: str,
+) -> Path:
+    """Save a 5-panel compare figure: row1 person1|person2, row2 base|finetuned|GT."""
+    import matplotlib.pyplot as plt
+    from matplotlib.gridspec import GridSpec
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig = plt.figure(figsize=(15, 10))
+    gs = GridSpec(2, 6, figure=fig)
+    ax_person1 = fig.add_subplot(gs[0, 0:3])
+    ax_person2 = fig.add_subplot(gs[0, 3:6])
+    ax_base = fig.add_subplot(gs[1, 0:2])
+    ax_finetuned = fig.add_subplot(gs[1, 2:4])
+    ax_gt = fig.add_subplot(gs[1, 4:6])
+    panels = [
+        (ax_person1, person1, "person1"),
+        (ax_person2, person2, "person2"),
+        (ax_base, base_model, base_model_title),
+        (ax_finetuned, finetuned_model, finetuned_model_title),
+        (ax_gt, gt, "GT"),
+    ]
+    for ax, image, title in panels:
+        ax.imshow(image)
+        ax.set_title(title)
+        ax.axis("off")
+    fig.suptitle(figure_title)
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
+def save_m2m_eval_figure(
+    person1: Image.Image,
+    person1_agnostic: Image.Image,
+    person2: Image.Image,
+    worn_cloth2: Image.Image,
+    prediction: Image.Image,
+    gt: Image.Image,
+    path: Path,
+    figure_title: str,
+    prediction_title: str,
+    gt_title: str,
+) -> Path:
+    """Save a 3x2 figure: person1|agnostic, person2|worn cloth 2, prediction|GT."""
+    import matplotlib.pyplot as plt
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig, axes = plt.subplots(3, 2, figsize=(8, 12))
+    panels = [
+        (axes[0, 0], person1, "person1"),
+        (axes[0, 1], person1_agnostic, "person1 agnostic"),
+        (axes[1, 0], person2, "person2"),
+        (axes[1, 1], worn_cloth2, "worn cloth 2"),
+        (axes[2, 0], prediction, prediction_title),
+        (axes[2, 1], gt, gt_title),
+    ]
+    for ax, image, title in panels:
+        ax.imshow(image)
+        ax.set_title(title)
+        ax.axis("off")
+    fig.suptitle(figure_title)
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     return path
@@ -275,6 +352,27 @@ def show_condition_and_mask(condition: torch.Tensor, mask: torch.Tensor) -> None
     axes[1].set_title(f"mask {tuple(mask.shape)}")
     axes[1].axis("off")
     _show_figure(fig)
+
+
+def save_result_figure(person: Image.Image, cloth: Image.Image, result: Image.Image, path: Path, result_title: str = "try-on") -> Path:
+    """Save a three-panel figure: person | cloth | result (same layout as show_result)."""
+    import matplotlib.pyplot as plt
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+    axes[0].imshow(person)
+    axes[0].set_title("person")
+    axes[0].axis("off")
+    axes[1].imshow(cloth)
+    axes[1].set_title("cloth")
+    axes[1].axis("off")
+    axes[2].imshow(result)
+    axes[2].set_title(result_title)
+    axes[2].axis("off")
+    fig.tight_layout()
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+    return path
 
 
 def show_result(person_path: Path, cloth: Path | Image.Image, result: Image.Image) -> None:

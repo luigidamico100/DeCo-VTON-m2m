@@ -1,0 +1,38 @@
+# Full m2m pipeline (run from the runners/ directory).
+# Replace PLACEHOLDER paths after steps 03/04 with the printed output dirs.
+
+
+### Step 1 — automask + worn cloth
+
+python -m 01_automask_worn
+
+
+### Step 2 — g2m teacher GTs
+
+python -m 02_teacher_g2m_gt --num-inference-steps 20 --guidance-scale 2.5 --batch-size 4
+
+
+### Step 3 — LoRA finetune (m2m)
+
+python -m 03_train_m2m --experiment-name trial1 --steps 2000 --batch-size 4 --num-workers 4
+
+
+### Step 4a — eval m2m (base model)
+
+python -m 04_eval_m2m --experiment-name default --num-inference-steps 5 --batch-size 4
+
+# Experiment dir printed as: ==== Experiment dir: <path>
+# Use that path as --base-model-dir in step 5.
+
+
+### Step 4b — eval m2m (finetuned model)
+
+python -m 04_eval_m2m --experiment-name default --num-inference-steps 5 --batch-size 4 --lora-dir PLACEHOLDER_LORA_DIR
+
+# Experiment dir printed as: ==== Experiment dir: <path>
+# Use that path as --finetuned-model-dir in step 5.
+
+
+### Step 5 — compare base vs finetuned
+
+python -m 05_compare_eval --experiment-name default --base-model-dir PLACEHOLDER_BASE_MODEL_DIR --finetuned-model-dir PLACEHOLDER_FINETUNED_MODEL_DIR
