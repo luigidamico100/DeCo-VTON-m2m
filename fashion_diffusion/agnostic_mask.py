@@ -3,6 +3,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from decovton.thirdparty.cloth_masker import AutoMasker
+from thirdparty.cloth_masker import ATR_MAPPING, LIP_MAPPING, MASK_CLOTH_PARTS, part_mask_of
 
 from fashion_diffusion.weights import ensure_catvton_dir
 
@@ -26,6 +27,52 @@ def generate_agnostic_mask(automasker, person_path: Path, mask_type: str) -> Ima
 
 def run_mask_pipeline(automasker, person_path: Path, mask_type: str) -> dict:
     return automasker(str(person_path), mask_type)
+
+
+def predict_densepose(automasker, image_path: Path) -> Image.Image:
+    return automasker.process_densepose(str(image_path))
+
+
+def predict_densepose_iuv(automasker, image_path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    return automasker.densepose_processor.predict_iuv(str(image_path), resize=1024)
+
+
+def extract_worn_cloth(automasker, person_path: Path, mask_type: str) -> Image.Image:
+    """Isolate the worn garment on a white background using AutoMasker SCHP cloth labels."""
+    preprocess = automasker.preprocess_image(str(person_path))
+    schp_atr = np.asarray(preprocess["schp_atr"])
+    schp_lip = np.asarray(preprocess["schp_lip"])
+    cloth_parts = MASK_CLOTH_PARTS[mask_type]
+    cloth_mask = part_mask_of(cloth_parts, schp_atr, ATR_MAPPING) | part_mask_of(cloth_parts, schp_lip, LIP_MAPPING)
+    cloth_on = cloth_mask.astype(bool)
+    h, w = cloth_on.shape
+    person = np.asarray(Image.open(person_path).convert("RGB").resize((w, h), Image.LANCZOS))
+    white = np.full_like(person, 255)
+    out = np.where(cloth_on[..., None], person, white)
+    return Image.fromarray(out.astype(np.uint8))
+
+
+def show_worn_cloth(person_path: Path, cloth_pil: Image.Image) -> None:
+    import matplotlib.pyplot as plt
+
+    person = Image.open(person_path).convert("RGB")
+    cloth = cloth_pil.convert("RGB")
+    fig, axes = plt.subplots(1, 2, figsize=(8, 4))
+    axes[0].imshow(person)
+    axes[0].set_title(f"person {np.asarray(person).shape}")
+    axes[0].axis("off")
+    axes[1].imshow(cloth)
+    axes[1].set_title(f"worn cloth {np.asarray(cloth).shape}")
+    axes[1].axis("off")
+    _show_figure(fig)
+
+
+def _uv_false_color(i_map: np.ndarray, u_map: np.ndarray, v_map: np.ndarray) -> np.ndarray:
+    rgb = np.zeros((*i_map.shape, 3), dtype=np.uint8)
+    mask = i_map > 0
+    rgb[mask, 0] = np.clip(u_map[mask] * 255.0, 0, 255).astype(np.uint8)
+    rgb[mask, 1] = np.clip(v_map[mask] * 255.0, 0, 255).astype(np.uint8)
+    return rgb
 
 
 def _show_figure(fig) -> None:
@@ -81,3 +128,63 @@ def show_mask_pipeline(person_path: Path, steps: dict, mask_type: str) -> None:
         ax.set_title(title)
         ax.axis("off")
     _show_figure(fig)
+
+
+def show_person_cloth_densepose(
+    person_path: Path,
+    cloth_path: Path,
+    person_i: np.ndarray,
+    person_u: np.ndarray,
+    person_v: np.ndarray,
+    cloth_i: np.ndarray,
+    cloth_u: np.ndarray,
+    cloth_v: np.ndarray,
+) -> None:
+    import matplotlib.pyplot as plt
+
+    person = np.asarray(Image.open(person_path).convert("RGB"))
+    cloth = np.asarray(Image.open(cloth_path).convert("RGB"))
+    person_uv = _uv_false_color(person_i, person_u, person_v)
+    cloth_uv = _uv_false_color(cloth_i, cloth_u, cloth_v)
+    panels = [
+        (person, "person", None, None, None, None),
+        (cloth, "cloth", None, None, None, None),
+        (person_i, "person DensePose I", "nipy_spectral", person_i, person_u, person_v),
+        (cloth_i, "cloth DensePose I", "nipy_spectral", cloth_i, cloth_u, cloth_v),
+        (person_uv, "person DensePose UV", None, person_i, person_u, person_v),
+        (cloth_uv, "cloth DensePose UV", None, cloth_i, cloth_u, cloth_v),
+    ]
+    fig, axes = plt.subplots(3, 2, figsize=(10, 14))
+    for ax, (arr, title, cmap, i_map, u_map, v_map) in zip(axes.flat, panels):
+        if cmap is None:
+            ax.imshow(arr)
+        else:
+            ax.imshow(arr, cmap=cmap, interpolation="nearest")
+        ax.set_title(title)
+        ax.axis("off")
+
+        def format_coord(x, y, arr=arr, i_map=i_map, u_map=u_map, v_map=v_map):
+            xi, yi = int(x + 0.5), int(y + 0.5)
+            if yi < 0 or yi >= arr.shape[0] or xi < 0 or xi >= arr.shape[1]:
+                return ""
+            if i_map is not None:
+                return f"x={xi}, y={yi}, I={int(i_map[yi, xi])}, U={u_map[yi, xi]:.3f}, V={v_map[yi, xi]:.3f}"
+            pixel = arr[yi, xi]
+            r, g, b = (int(v) for v in pixel[:3])
+            return f"x={xi}, y={yi}, RGB=({r}, {g}, {b})"
+
+        ax.format_coord = format_coord
+
+    status = fig.text(0.5, 0.01, "move over an image to see pixel values", ha="center", fontsize=11)
+
+    def on_move(event):
+        if event.inaxes is None or event.xdata is None or event.ydata is None:
+            return
+        if not event.inaxes.images:
+            return
+        status.set_text(event.inaxes.format_coord(event.xdata, event.ydata))
+        fig.canvas.draw_idle()
+
+    fig.canvas.mpl_connect("motion_notify_event", on_move)
+    plt.tight_layout(rect=(0, 0.03, 1, 1))
+    plt.show()

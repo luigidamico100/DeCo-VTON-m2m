@@ -62,20 +62,26 @@ def prepare_inputs(person_path: Path, cloth_path: Path, agnostic_path: Path, hei
     return prepare_inputs_from_mask(person_path, cloth_path, mask_pil, height, width)
 
 
-def prepare_inputs_from_mask(person_path: Path, cloth_path: Path, mask_pil: Image.Image, height: int = 512, width: int = 384) -> tuple[torch.Tensor, torch.Tensor]:
+def _as_rgb_pil(image: Path | Image.Image) -> Image.Image:
+    if isinstance(image, Image.Image):
+        return image.convert("RGB")
+    return Image.open(image).convert("RGB")
+
+
+def prepare_inputs_from_mask(person_path: Path, cloth: Path | Image.Image, mask_pil: Image.Image, height: int = 512, width: int = 384) -> tuple[torch.Tensor, torch.Tensor]:
     vae_proc = VaeImageProcessor(vae_scale_factor=8)
     mask_proc = VaeImageProcessor(vae_scale_factor=8, do_normalize=False, do_binarize=True, do_convert_grayscale=True)
 
     person_pil = Image.open(person_path).convert("RGB")
-    cloth_pil = Image.open(cloth_path).convert("RGB")
+    cloth_pil = _as_rgb_pil(cloth)
     mask_pil = mask_pil.convert("L")
 
     person = vae_proc.preprocess(person_pil, height, width)
-    cloth = vae_proc.preprocess(cloth_pil, height, width)
+    cloth_t = vae_proc.preprocess(cloth_pil, height, width)
     mask = mask_proc.preprocess(mask_pil, height, width)
 
     masked = person * (mask < 0.5)
-    condition = torch.cat([masked, cloth], dim=2)
+    condition = torch.cat([masked, cloth_t], dim=2)
     return condition, mask
 
 
@@ -153,6 +159,8 @@ def save_person_cloth_result(
     mask: Image.Image,
     result: Image.Image,
     path: Path,
+    person_title: str,
+    cloth_title: str,
     agnostic_title: str,
     mask_title: str,
     figure_title: str,
@@ -169,10 +177,10 @@ def save_person_cloth_result(
     ax_mask = fig.add_subplot(gs[1, 1])
     ax_result = fig.add_subplot(gs[:, 2:])
     ax_person.imshow(person)
-    ax_person.set_title("Person")
+    ax_person.set_title(person_title)
     ax_person.axis("off")
     ax_cloth.imshow(cloth)
-    ax_cloth.set_title("Cloth")
+    ax_cloth.set_title(cloth_title)
     ax_cloth.axis("off")
     ax_agnostic.imshow(agnostic)
     ax_agnostic.set_title(agnostic_title)
@@ -269,16 +277,16 @@ def show_condition_and_mask(condition: torch.Tensor, mask: torch.Tensor) -> None
     _show_figure(fig)
 
 
-def show_result(person_path: Path, cloth_path: Path, result: Image.Image) -> None:
+def show_result(person_path: Path, cloth: Path | Image.Image, result: Image.Image) -> None:
     import matplotlib.pyplot as plt
 
-    person = Image.open(person_path)
-    cloth = Image.open(cloth_path)
+    person = Image.open(person_path).convert("RGB")
+    cloth_pil = _as_rgb_pil(cloth)
     fig, axes = plt.subplots(1, 3, figsize=(12, 4))
     axes[0].imshow(person)
     axes[0].set_title("person")
     axes[0].axis("off")
-    axes[1].imshow(cloth)
+    axes[1].imshow(cloth_pil)
     axes[1].set_title("cloth")
     axes[1].axis("off")
     axes[2].imshow(result)
