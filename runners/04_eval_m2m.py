@@ -7,7 +7,6 @@ import warnings
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
 import torch
 from PIL import Image
 from tqdm import tqdm
@@ -27,6 +26,7 @@ from fashion_diffusion.config import (
 )
 from fashion_diffusion.decovton import (
     load_pipeline,
+    masked_person_from_mask,
     prepare_inputs_from_mask,
     repaint,
     run_tryon,
@@ -91,14 +91,6 @@ def load_pairs(n: int) -> list[tuple[str, Path, Path, Path, Path]]:
                     raise FileNotFoundError(path)
             pairs.append((split, person1_path, person2_path, cloth_path, gt_path))
     return pairs
-
-
-def masked_person_from_mask(person: Image.Image, mask_pil: Image.Image, height: int, width: int) -> Image.Image:
-    person_arr = np.asarray(person.convert("RGB").resize((width, height), Image.LANCZOS), dtype=np.uint8)
-    mask_arr = np.asarray(mask_pil.convert("L").resize((width, height), Image.NEAREST))
-    out = person_arr.copy()
-    out[mask_arr > 127] = 128
-    return Image.fromarray(out, mode="RGB")
 
 
 def prepare_one(split: str, person1_path: Path, person2_path: Path, cloth_path: Path, gt_path: Path) -> dict:

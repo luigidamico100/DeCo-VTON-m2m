@@ -8,10 +8,9 @@ from diffusers.image_processor import VaeImageProcessor
 from PIL import Image, ImageFilter
 from decovton import DeCoVTONPipeline
 
+from fashion_diffusion.agnostic_mask import agnostic_mask_from_pair
 from fashion_diffusion.config import DEVICE, HEIGHT, WIDTH
 from fashion_diffusion.weights import ensure_decovton_dir, ensure_scheduler_dir, ensure_vae_dir
-
-DIFF_THRESHOLD = 30
 
 # diffusers still forwards local_dir_use_symlinks; huggingface_hub ignores it and warns.
 warnings.filterwarnings("ignore", message=r"The `local_dir_use_symlinks` argument is deprecated and ignored")
@@ -46,12 +45,12 @@ def load_pipeline(
     return pipe.to(DEVICE)
 
 
-def agnostic_mask_from_pair(person_pil: Image.Image, agnostic_pil: Image.Image, height: int, width: int) -> Image.Image:
-    person = np.asarray(person_pil.convert("RGB").resize((width, height), Image.LANCZOS), dtype=np.int16)
-    agnostic = np.asarray(agnostic_pil.convert("RGB").resize((width, height), Image.LANCZOS), dtype=np.int16)
-    diff = np.abs(person - agnostic).sum(axis=-1)
-    mask = (diff > DIFF_THRESHOLD).astype(np.uint8) * 255
-    return Image.fromarray(mask, mode="L")
+def masked_person_from_mask(person: Image.Image, mask_pil: Image.Image, height: int, width: int) -> Image.Image:
+    person_arr = np.asarray(person.convert("RGB").resize((width, height), Image.LANCZOS), dtype=np.uint8)
+    mask_arr = np.asarray(mask_pil.convert("L").resize((width, height), Image.NEAREST))
+    out = person_arr.copy()
+    out[mask_arr > 127] = 128
+    return Image.fromarray(out, mode="RGB")
 
 
 def prepare_inputs(person_path: Path, cloth_path: Path, agnostic_path: Path, height: int = HEIGHT, width: int = WIDTH) -> tuple[torch.Tensor, torch.Tensor]:
@@ -240,8 +239,10 @@ def save_person_cloth_result(
     cloth_title: str,
     agnostic_title: str,
     mask_title: str,
+    result_title: str,
     figure_title: str,
 ) -> Path:
+    """Save a 2x4 figure: person|cloth / agnostic|mask on the left, large result (2x2) on the right."""
     import matplotlib.pyplot as plt
     from matplotlib.gridspec import GridSpec
 
@@ -266,7 +267,7 @@ def save_person_cloth_result(
     ax_mask.set_title(mask_title)
     ax_mask.axis("off")
     ax_result.imshow(result)
-    ax_result.set_title("Generated")
+    ax_result.set_title(result_title)
     ax_result.axis("off")
     fig.suptitle(figure_title)
     fig.tight_layout(rect=[0, 0, 1, 0.92])

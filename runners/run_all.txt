@@ -4,12 +4,14 @@
 
 ### Step 1 — automask + worn cloth
 
-python -m 01_automask_worn
+# --source automasker (default): DensePose+SCHP AutoMasker
+# --source dataset: derive mask + worn cloth from image + agnostic-v3.2
+python -m 01_automask_worn --source dataset
 
 
 ### Step 2 — g2m teacher GTs
 
-python -m 02_teacher_g2m_gt --num-inference-steps 20 --guidance-scale 2.5 --batch-size 4
+python -m 02_teacher_g2m_gt --num-inference-steps 7 --guidance-scale 2.5 --batch-size 4
 
 
 ### Step 3 — LoRA finetune (m2m)

@@ -39,6 +39,34 @@ def predict_densepose_iuv(automasker, image_path: Path) -> tuple[np.ndarray, np.
 
 # Matches HR-VITON flat `cloth/` studio background (RGB 246).
 WORN_CLOTH_BACKGROUND = 246
+DIFF_THRESHOLD = 30
+
+
+def agnostic_mask_from_pair(person_pil: Image.Image, agnostic_pil: Image.Image, height: int, width: int) -> Image.Image:
+    person = np.asarray(person_pil.convert("RGB").resize((width, height), Image.LANCZOS), dtype=np.int16)
+    agnostic = np.asarray(agnostic_pil.convert("RGB").resize((width, height), Image.LANCZOS), dtype=np.int16)
+    diff = np.abs(person - agnostic).sum(axis=-1)
+    mask = (diff > DIFF_THRESHOLD).astype(np.uint8) * 255
+    return Image.fromarray(mask, mode="L")
+
+
+def worn_cloth_from_mask(person_pil: Image.Image, mask_pil: Image.Image) -> Image.Image:
+    """Isolate person pixels under the mask on a light-gray (HR-VITON cloth BG) background."""
+    person = np.asarray(person_pil.convert("RGB"))
+    mask_arr = np.asarray(mask_pil.convert("L").resize(person_pil.size, Image.NEAREST))
+    background = np.full_like(person, WORN_CLOTH_BACKGROUND)
+    out = np.where(mask_arr[..., None] > 127, person, background)
+    return Image.fromarray(out.astype(np.uint8))
+
+
+def mask_and_worn_cloth_from_agnostic(person_path: Path, agnostic_path: Path) -> tuple[Image.Image, Image.Image]:
+    """Agnostic mask + worn cloth from HR-VITON person image and agnostic-v3.2 RGB."""
+    person_pil = Image.open(person_path).convert("RGB")
+    agnostic_pil = Image.open(agnostic_path).convert("RGB")
+    width, height = person_pil.size
+    mask_pil = agnostic_mask_from_pair(person_pil, agnostic_pil, height, width)
+    cloth_pil = worn_cloth_from_mask(person_pil, mask_pil)
+    return mask_pil, cloth_pil
 
 
 def worn_cloth_from_schp(person_path: Path, schp_atr: Image.Image, schp_lip: Image.Image, mask_type: str) -> Image.Image:

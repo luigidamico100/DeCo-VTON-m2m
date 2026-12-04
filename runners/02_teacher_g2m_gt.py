@@ -1,6 +1,7 @@
 import argparse
 import json
 import time
+from pathlib import Path
 
 import torch
 from PIL import Image
@@ -15,7 +16,7 @@ from fashion_diffusion.config import (
     VAE_MODEL_DIR,
     WIDTH,
 )
-from fashion_diffusion.decovton import load_pipeline, prepare_inputs_from_mask, repaint, run_tryon, save_result_figure
+from fashion_diffusion.decovton import load_pipeline, masked_person_from_mask, prepare_inputs_from_mask, repaint, run_tryon, save_person_cloth_result
 from fashion_diffusion.m2m import SPLITS, agnostic_mask_path, load_unpaired_pairs, teacher_config_path, teacher_gt_path, teacher_gt_visualization_path
 from fashion_diffusion.paths import AUTOMASK_WORN_DIR, DATA_DIR, TEACHER_GT_DIR
 
@@ -30,7 +31,7 @@ IO_LAYOUT = (
     "\n"
     "Output:\n"
     f"  teacher GT: {TEACHER_GT_DIR}/{{split}}/outputs/<person1_stem>__<person2_stem>.png\n"
-    f"  GT viz:     {TEACHER_GT_DIR}/{{split}}/visualizations/<person1_stem>__<person2_stem>.png  (person | cloth | GT)\n"
+    f"  GT viz:     {TEACHER_GT_DIR}/{{split}}/visualizations/<person1_stem>__<person2_stem>.png  (person|cloth / agnostic|mask | large teacher GT)\n"
     f"  config:     {TEACHER_GT_DIR}/config.json"
 )
 
@@ -107,7 +108,21 @@ def main() -> None:
                 if args.repaint:
                     result = repaint(persons[j], masks[j], result)
                 result.save(teacher_gt_path(split, person1_name, person2_name))
-                save_result_figure(persons[j], cloths[j], result, teacher_gt_visualization_path(split, person1_name, person2_name), result_title="teacher GT")
+                agnostic = masked_person_from_mask(persons[j], masks[j], HEIGHT, WIDTH)
+                save_person_cloth_result(
+                    persons[j],
+                    cloths[j],
+                    agnostic,
+                    masks[j],
+                    result,
+                    teacher_gt_visualization_path(split, person1_name, person2_name),
+                    "person",
+                    "cloth",
+                    "agnostic person",
+                    "mask",
+                    "teacher GT",
+                    f"{Path(person1_name).stem}__{Path(person2_name).stem}",
+                )
     print(f"==== Total time: {(time.perf_counter() - t0) / 60:.2f} min")
 
 

@@ -20,7 +20,7 @@ LORA_TARGET_MODULES = ["attn1.to_q", "attn1.to_k", "attn1.to_v", "attn1.to_out.0
 class M2MTrainDataset(torch.utils.data.Dataset):
     """Unpaired m2m samples: person1 + step-01 mask, person2 worn cloth (step 01) as condition, step-02 g2m teacher image as target.
 
-    Callers choose which HR-VITON splits to include (step 03 trains on train only; test is held out for eval loss).
+    Callers choose which HR-VITON splits to include (step 03 trains on train only).
     """
 
     def __init__(self, n: int, splits: tuple[str, ...] = ("train",)):
@@ -106,15 +106,25 @@ def mean_loss(unet, vae, scheduler, loader: torch.utils.data.DataLoader) -> floa
     return total / n
 
 
-def save_loss_plot(steps: list[int], train_losses: list[float], test_losses: list[float], save_path: Path) -> None:
+def save_loss_plot(steps: list[int], batch_losses: list[float], save_path: Path, steps_per_epoch: int, moving_average_window: int = 20) -> None:
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=(8, 4))
-    ax.plot(steps, train_losses, label="train", marker="o")
-    ax.plot(steps, test_losses, label="test", marker="o")
+    ax.plot(steps, batch_losses, label="mean batch", marker="o", linewidth=1.0, alpha=0.7)
+    if len(batch_losses) >= moving_average_window:
+        ma_steps = []
+        ma_vals = []
+        for i in range(moving_average_window - 1, len(batch_losses)):
+            start = i + 1 - moving_average_window
+            ma_steps.append(steps[i])
+            ma_vals.append(sum(batch_losses[start : i + 1]) / moving_average_window)
+        ax.plot(ma_steps, ma_vals, label=f"moving avg (w={moving_average_window})", linewidth=2.0, color="C1")
+    max_step = max(steps)
+    for epoch_end in range(steps_per_epoch, max_step + 1, steps_per_epoch):
+        ax.axvline(epoch_end, color="gray", linestyle="--", linewidth=0.8, alpha=0.7)
     ax.set_xlabel("step")
     ax.set_ylabel("loss")
-    ax.set_title("m2m LoRA training loss")
+    ax.set_title("m2m LoRA mean batch loss")
     ax.legend()
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
