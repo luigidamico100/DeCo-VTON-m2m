@@ -8,7 +8,9 @@ Proof of concept that adapts [DeCo-VTON](https://github.com/Levinna/DeCo-VTON) f
 
 ## 🔍 Overview
 
-<img src="assets/schema.png" alt="Base DeCo-VTON (s2m) vs fine-tuned DeCo-VTON (m2m)" width="520">
+<p align="center">
+  <img src="assets/schema.png" alt="Base DeCo-VTON (s2m) vs fine-tuned DeCo-VTON (m2m)" width="520">
+</p>
 
 [DeCo-VTON](https://github.com/Levinna/DeCo-VTON) is a diffusion virtual try-on model trained for **Shop2Model (s2m)**: given a person image and a flat in-shop garment photo, it generates that person wearing the garment.
 
