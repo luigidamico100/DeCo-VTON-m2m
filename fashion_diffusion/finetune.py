@@ -18,7 +18,7 @@ LORA_TARGET_MODULES = ["attn1.to_q", "attn1.to_k", "attn1.to_v", "attn1.to_out.0
 
 
 class M2MTrainDataset(torch.utils.data.Dataset):
-    """Unpaired m2m samples: person1 + step-01 mask, person2 worn cloth (step 01) as condition, step-02 g2m teacher image as target.
+    """Unpaired m2m samples: person1 + step-01 mask, person2 worn cloth (step 01) as condition, step-02 s2m teacher image as target.
 
     Callers choose which HR-VITON splits to include (step 03 trains on train only).
     """
@@ -57,7 +57,7 @@ def add_lora(unet, rank: int) -> None:
 def training_loss(unet, vae, scheduler, batch: dict, garment_dropout: float) -> torch.Tensor:
     """Noise-prediction loss mirroring DeCoVTONPipeline's 9-channel input [z_t | mask | cond], stacked person-over-garment along height.
 
-    The masked-person condition comes from batch["person"]; the denoising target is batch["target"] (g2m teacher image).
+    The masked-person condition comes from batch["person"]; the denoising target is batch["target"] (s2m teacher image).
     Decoupled loss: only the person (top) half is supervised. Garment dropout zeroes the garment half of z_t and cond,
     matching the pipeline's garment-free unconditional branch used for CFG.
     """

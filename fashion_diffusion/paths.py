@@ -16,4 +16,4 @@ CATVTON_DIR = MODEL_WEIGHTS_DIR / "CatVTON"
 
 # Step outputs of the runners/ pipeline (01 -> 02 -> 03 -> 04).
 AUTOMASK_WORN_DIR = PROCESSED_DIR / "01_automask_worn"
-TEACHER_GT_DIR = PROCESSED_DIR / "02_teacher_g2m_gt"
+TEACHER_GT_DIR = PROCESSED_DIR / "02_teacher_s2m_gt"

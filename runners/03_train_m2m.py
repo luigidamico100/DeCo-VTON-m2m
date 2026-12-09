@@ -42,7 +42,7 @@ IO_LAYOUT = (
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Step 03: LoRA finetune of the DeCo-VTON UNet for m2m on the train split. Condition = person1 agnostic + person2 worn cloth; target = g2m teacher image from step 02. Plots mean batch loss every 20 steps; writes full train/test mean loss before and after training.",
+        description="Step 03: LoRA finetune of the DeCo-VTON UNet for m2m on the train split. Condition = person1 agnostic + person2 worn cloth; target = s2m teacher image from step 02. Plots mean batch loss every 20 steps; writes full train/test mean loss before and after training.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=IO_LAYOUT,
     )

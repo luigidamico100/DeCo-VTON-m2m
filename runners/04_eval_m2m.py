@@ -58,7 +58,7 @@ IO_LAYOUT = (
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Step 04: batch DeCo-VTON m2m eval on train and test (try-on + SSIM/LPIPS/L1/FID/KID). Person1 + person2 worn cloth (step 01) vs g2m teacher GT (step 02).",
+        description="Step 04: batch DeCo-VTON m2m eval on train and test (try-on + SSIM/LPIPS/L1/FID/KID). Person1 + person2 worn cloth (step 01) vs s2m teacher GT (step 02).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=IO_LAYOUT,
     )

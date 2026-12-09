@@ -38,7 +38,7 @@ IO_LAYOUT = (
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Step 02: g2m teacher GTs for train and test. Frozen baseline DeCo-VTON on person1 (step 01 agnostic mask) + flat cloth of person2, for every unpaired pair.",
+        description="Step 02: s2m (Shop2Model) teacher GTs for train and test. Frozen baseline DeCo-VTON on person1 (step 01 agnostic mask) + flat cloth of person2, for every unpaired pair.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=IO_LAYOUT,
     )
@@ -59,7 +59,7 @@ def main() -> None:
     print(f"==== Device: {DEVICE}")
     TEACHER_GT_DIR.mkdir(parents=True, exist_ok=True)
     config = {
-        "protocol": "g2m",
+        "protocol": "s2m",
         "splits": list(SPLITS),
         "n": args.n,
         "seed": args.seed,
@@ -89,7 +89,7 @@ def main() -> None:
                 if not path.is_file():
                     raise FileNotFoundError(path)
         print(f"==== Pairs: {len(pairs)} (split={split})")
-        for start in tqdm(range(0, len(pairs), args.batch_size), desc=f"teacher g2m/{split}"):
+        for start in tqdm(range(0, len(pairs), args.batch_size), desc=f"teacher s2m/{split}"):
             chunk = pairs[start : start + args.batch_size]
             persons, cloths, masks, conditions, mask_tensors = [], [], [], [], []
             for person1_name, person2_name in chunk:
