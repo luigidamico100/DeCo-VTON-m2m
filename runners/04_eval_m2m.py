@@ -35,17 +35,17 @@ from fashion_diffusion.decovton import (
 from fashion_diffusion.finetune import load_lora
 from fashion_diffusion.m2m import SPLITS, agnostic_mask_path, load_unpaired_pairs, teacher_config_path, teacher_gt_path, worn_cloth_path
 from fashion_diffusion.metrics import compute_fid_kid, compute_pair_metrics
-from fashion_diffusion.paths import AUTOMASK_WORN_DIR, DATA_DIR, MODEL_WEIGHTS_DIR, OUTPUTS_DIR, TEACHER_GT_DIR
+from fashion_diffusion.paths import DATA_DIR, MASK_WORN_DIR, MODEL_WEIGHTS_DIR, OUTPUTS_DIR, TEACHER_GT_DIR
 
 DTYPE = torch.float16
 # Generation settings that must match the step-02 teacher config for m2m scoring to be comparable.
 TEACHER_MATCH_KEYS = ["seed", "num_inference_steps", "guidance_scale", "height", "width", "repaint"]
 
 IO_LAYOUT = (
-    "Input (unpaired + automask):\n"
+    "Input (unpaired + dataset mask):\n"
     f"  person1:    {DATA_DIR}/{{split}}/image/<person1>.jpg\n"
-    f"  mask:       {AUTOMASK_WORN_DIR}/{{split}}/agnostic/outputs/<person1_stem>.png  (step 01)\n"
-    f"  worn cloth: {AUTOMASK_WORN_DIR}/{{split}}/worn_cloth/outputs/<person2_stem>.png  (step 01)\n"
+    f"  mask:       {MASK_WORN_DIR}/{{split}}/agnostic/outputs/<person1_stem>.png  (step 01)\n"
+    f"  worn cloth: {MASK_WORN_DIR}/{{split}}/worn_cloth/outputs/<person2_stem>.png  (step 01)\n"
     f"  GT:         {TEACHER_GT_DIR}/{{split}}/outputs/<person1_stem>__<person2_stem>.png  (step 02)\n"
     "\n"
     "Output (under OUTPUTS_DIR):\n"
@@ -174,12 +174,12 @@ def main() -> None:
         "seed": args.seed,
         "num_inference_steps": args.num_inference_steps,
         "guidance_scale": args.guidance_scale,
-        "mask_path": "automask",
+        "mask_path": "dataset",
         "height": HEIGHT,
         "width": WIDTH,
         "batch_size": args.batch_size,
         "repaint": args.repaint,
-        "automask_worn_dir": str(AUTOMASK_WORN_DIR),
+        "mask_worn_dir": str(MASK_WORN_DIR),
         "teacher_gt_dir": str(TEACHER_GT_DIR),
         "teacher_config": teacher_config,
         "model_weights_dir": str(MODEL_WEIGHTS_DIR),
@@ -198,7 +198,7 @@ def main() -> None:
     print(f"==== Experiment dir: {experiment_dir}")
     print(f"==== Device: {DEVICE}")
     pairs = load_pairs(args.n)
-    print(f"==== Pairs: {len(pairs)} (protocol=m2m, splits={list(SPLITS)}, mask_path=automask, batch_size={args.batch_size})")
+    print(f"==== Pairs: {len(pairs)} (protocol=m2m, splits={list(SPLITS)}, mask_path=dataset, batch_size={args.batch_size})")
 
     pipe = load_pipeline(DECOVTON_MODEL_DIR, DECOVTON_UNET_SUBFOLDER, DTYPE, VAE_MODEL_DIR, SCHEDULER_MODEL_DIR)
     if args.lora_dir:
@@ -248,7 +248,7 @@ def main() -> None:
                     "protocol": "m2m",
                     "person": person1_path.name,
                     "cloth": cloth_path.name,
-                    "mask_path": "automask",
+                    "mask_path": "dataset",
                     "SSIM↑": metrics["SSIM"],
                     "LPIPS↓": metrics["LPIPS"],
                     "L1↓": metrics["L1"],
@@ -275,7 +275,7 @@ def main() -> None:
             writer.writerow({
                 "split": split,
                 "protocol": "m2m",
-                "mask_path": "automask",
+                "mask_path": "dataset",
                 "n": len(split_rows),
                 "SSIM↑": mean_ssim,
                 "LPIPS↓": mean_lpips,
@@ -283,7 +283,7 @@ def main() -> None:
                 "FID↓": split_fid_kid["FID"],
                 "KID↓": split_fid_kid["KID"],
             })
-            print(f"==== Mean metrics ({split}, m2m, automask, n={len(split_rows)}):")
+            print(f"==== Mean metrics ({split}, m2m, dataset, n={len(split_rows)}):")
             print(f"\tSSIM↑:  {mean_ssim:.4f}")
             print(f"\tLPIPS↓: {mean_lpips:.4f}")
             print(f"\tL1↓:    {mean_l1:.4f}")

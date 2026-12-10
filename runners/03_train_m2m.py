@@ -19,7 +19,7 @@ from fashion_diffusion.config import (
 from fashion_diffusion.decovton import load_pipeline
 from fashion_diffusion.finetune import LORA_TARGET_MODULES, M2MTrainDataset, add_lora, mean_loss, save_lora, save_loss_plot, training_loss
 from fashion_diffusion.m2m import teacher_config_path
-from fashion_diffusion.paths import AUTOMASK_WORN_DIR, DATA_DIR, OUTPUTS_DIR, TEACHER_GT_DIR
+from fashion_diffusion.paths import DATA_DIR, MASK_WORN_DIR, OUTPUTS_DIR, TEACHER_GT_DIR
 
 PLOT_EVERY = 20
 
@@ -28,8 +28,8 @@ IO_LAYOUT = (
     f"  train pairs: {DATA_DIR}/train_pairs.txt  (person1 person2) — used for optimization\n"
     f"  test pairs:  {DATA_DIR}/test_pairs.txt   — final split loss only\n"
     f"  person1:     {DATA_DIR}/{{split}}/image/<person1>.jpg\n"
-    f"  mask:        {AUTOMASK_WORN_DIR}/{{split}}/agnostic/outputs/<person1_stem>.png  (step 01)\n"
-    f"  worn cloth:  {AUTOMASK_WORN_DIR}/{{split}}/worn_cloth/outputs/<person2_stem>.png  (step 01)\n"
+    f"  mask:        {MASK_WORN_DIR}/{{split}}/agnostic/outputs/<person1_stem>.png  (step 01)\n"
+    f"  worn cloth:  {MASK_WORN_DIR}/{{split}}/worn_cloth/outputs/<person2_stem>.png  (step 01)\n"
     f"  teacher GT:  {TEACHER_GT_DIR}/{{split}}/outputs/<person1_stem>__<person2_stem>.png  (step 02)\n"
     "\n"
     "Output (under OUTPUTS_DIR):\n"
@@ -90,7 +90,7 @@ def main() -> None:
         "save_every": args.save_every,
         "plot_every": PLOT_EVERY,
         "grad_checkpointing": args.grad_checkpointing,
-        "automask_worn_dir": str(AUTOMASK_WORN_DIR),
+        "mask_worn_dir": str(MASK_WORN_DIR),
         "teacher_gt_dir": str(TEACHER_GT_DIR),
         "teacher_config": teacher_config,
         "decovton_model_dir": str(DECOVTON_MODEL_DIR),

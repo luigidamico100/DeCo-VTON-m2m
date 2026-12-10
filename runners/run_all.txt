@@ -2,11 +2,9 @@
 # Replace PLACEHOLDER paths after steps 03/04 with the printed output dirs.
 
 
-### Step 1 — automask + worn cloth
+### Step 1 — mask + worn cloth (from HR-VITON agnostic-v3.2)
 
-# --source automasker (default): DensePose+SCHP AutoMasker
-# --source dataset: derive mask + worn cloth from image + agnostic-v3.2
-python -m 01_automask_worn --source dataset
+python -m 01_mask_worn
 
 
 ### Step 2 — s2m (Shop2Model) teacher GTs

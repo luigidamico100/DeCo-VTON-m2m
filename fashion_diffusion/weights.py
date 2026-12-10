@@ -4,10 +4,9 @@ from pathlib import Path
 
 from huggingface_hub import snapshot_download
 
-from fashion_diffusion.paths import CATVTON_DIR, DECOVTON_DIR, SCHEDULER_DIR, VAE_DIR
+from fashion_diffusion.paths import DECOVTON_DIR, SCHEDULER_DIR, VAE_DIR
 
 # Upstream HF repos (cached under MODEL_WEIGHTS_DIR).
-CATVTON_HF_REPO = "zhengchong/CatVTON"
 DECOVTON_HF_REPO = "levinna/DeCo-VTON"
 VAE_HF_REPO = "stabilityai/sd-vae-ft-mse"
 SCHEDULER_HF_REPO = "stable-diffusion-v1-5/stable-diffusion-inpainting"
@@ -21,16 +20,6 @@ def _ensure_hf_snapshot(local_dir: Path, repo_id: str, allow_patterns: list[str]
     if not marker.is_file():
         raise FileNotFoundError(f"Download from {repo_id} finished but expected file is missing: {marker}")
     return local_dir
-
-
-def ensure_catvton_dir() -> Path:
-    """DensePose + SCHP AutoMasker checkpoints under MODEL_WEIGHTS_DIR/CatVTON."""
-    return _ensure_hf_snapshot(
-        CATVTON_DIR,
-        CATVTON_HF_REPO,
-        allow_patterns=["DensePose/*", "SCHP/*"],
-        marker=CATVTON_DIR / "DensePose" / "densepose_rcnn_R_50_FPN_s1x.yaml",
-    )
 
 
 def ensure_decovton_dir() -> Path:

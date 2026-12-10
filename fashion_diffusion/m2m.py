@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from fashion_diffusion.paths import AUTOMASK_WORN_DIR, DATA_DIR, TEACHER_GT_DIR
+from fashion_diffusion.paths import DATA_DIR, MASK_WORN_DIR, TEACHER_GT_DIR
 
 SPLITS = ("train", "test")
 
@@ -14,19 +14,19 @@ def load_unpaired_pairs(split: str, n: int) -> list[tuple[str, str]]:
 
 
 def agnostic_mask_path(split: str, person_name: str) -> Path:
-    return AUTOMASK_WORN_DIR / split / "agnostic" / "outputs" / f"{Path(person_name).stem}.png"
+    return MASK_WORN_DIR / split / "agnostic" / "outputs" / f"{Path(person_name).stem}.png"
 
 
 def agnostic_mask_visualization_path(split: str, person_name: str) -> Path:
-    return AUTOMASK_WORN_DIR / split / "agnostic" / "visualizations" / f"{Path(person_name).stem}.png"
+    return MASK_WORN_DIR / split / "agnostic" / "visualizations" / f"{Path(person_name).stem}.png"
 
 
 def worn_cloth_path(split: str, person_name: str) -> Path:
-    return AUTOMASK_WORN_DIR / split / "worn_cloth" / "outputs" / f"{Path(person_name).stem}.png"
+    return MASK_WORN_DIR / split / "worn_cloth" / "outputs" / f"{Path(person_name).stem}.png"
 
 
 def worn_cloth_visualization_path(split: str, person_name: str) -> Path:
-    return AUTOMASK_WORN_DIR / split / "worn_cloth" / "visualizations" / f"{Path(person_name).stem}.png"
+    return MASK_WORN_DIR / split / "worn_cloth" / "visualizations" / f"{Path(person_name).stem}.png"
 
 
 def teacher_gt_path(split: str, person1_name: str, person2_name: str) -> Path:

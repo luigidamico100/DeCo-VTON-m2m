@@ -18,7 +18,7 @@ from fashion_diffusion.config import (
 )
 from fashion_diffusion.decovton import load_pipeline, masked_person_from_mask, prepare_inputs_from_mask, repaint, run_tryon, save_person_cloth_result
 from fashion_diffusion.m2m import SPLITS, agnostic_mask_path, load_unpaired_pairs, teacher_config_path, teacher_gt_path, teacher_gt_visualization_path
-from fashion_diffusion.paths import AUTOMASK_WORN_DIR, DATA_DIR, TEACHER_GT_DIR
+from fashion_diffusion.paths import DATA_DIR, MASK_WORN_DIR, TEACHER_GT_DIR
 
 DTYPE = torch.float16
 
@@ -27,7 +27,7 @@ IO_LAYOUT = (
     f"  pair list:  {DATA_DIR}/{{split}}_pairs.txt  (person1 person2)\n"
     f"  person1:    {DATA_DIR}/{{split}}/image/<person1>.jpg\n"
     f"  flat cloth: {DATA_DIR}/{{split}}/cloth/<person2>.jpg\n"
-    f"  mask:       {AUTOMASK_WORN_DIR}/{{split}}/agnostic/outputs/<person1_stem>.png  (step 01)\n"
+    f"  mask:       {MASK_WORN_DIR}/{{split}}/agnostic/outputs/<person1_stem>.png  (step 01)\n"
     "\n"
     "Output:\n"
     f"  teacher GT: {TEACHER_GT_DIR}/{{split}}/outputs/<person1_stem>__<person2_stem>.png\n"
@@ -69,7 +69,7 @@ def main() -> None:
         "width": WIDTH,
         "batch_size": args.batch_size,
         "repaint": args.repaint,
-        "automask_worn_dir": str(AUTOMASK_WORN_DIR),
+        "mask_worn_dir": str(MASK_WORN_DIR),
         "decovton_model_dir": str(DECOVTON_MODEL_DIR),
         "decovton_unet_subfolder": DECOVTON_UNET_SUBFOLDER,
         "lora_dir": None,

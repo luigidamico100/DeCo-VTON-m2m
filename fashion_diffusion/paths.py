@@ -12,8 +12,7 @@ DECOVTON_DIR = MODEL_WEIGHTS_DIR / "DeCo-VTON"
 DECOVTON_UNET_SUBFOLDER = "VITON-HD-512/unet"
 VAE_DIR = MODEL_WEIGHTS_DIR / "sd-vae-ft-mse"
 SCHEDULER_DIR = MODEL_WEIGHTS_DIR / "stable-diffusion-inpainting"
-CATVTON_DIR = MODEL_WEIGHTS_DIR / "CatVTON"
 
 # Step outputs of the runners/ pipeline (01 -> 02 -> 03 -> 04).
-AUTOMASK_WORN_DIR = PROCESSED_DIR / "01_automask_worn"
+MASK_WORN_DIR = PROCESSED_DIR / "01_mask_worn"
 TEACHER_GT_DIR = PROCESSED_DIR / "02_teacher_s2m_gt"

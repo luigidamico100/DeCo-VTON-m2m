@@ -36,13 +36,6 @@ pip install -r requirements.txt                       # includes -e . and -e ./D
 
 `requirements.txt` installs this package (`fashion_diffusion`, `runners`) and DeCo-VTON (`decovton`) as editable installs. Tested on Python 3.12 with an NVIDIA GPU; install the PyTorch build matching your CUDA version first if needed.
 
-The AutoMasker used in step 01 (DensePose + SCHP, from CatVTON) needs detectron2 and DensePose, installed after torch:
-
-```bash
-pip install --no-build-isolation 'git+https://github.com/facebookresearch/detectron2.git'
-pip install --no-build-isolation 'git+https://github.com/facebookresearch/detectron2.git#subdirectory=projects/DensePose'
-```
-
 ### Paths
 
 All data roots are read from `.env` by `fashion_diffusion/paths.py`. Copy `.env.example` to `.env` and set:
@@ -52,7 +45,7 @@ All data roots are read from `.env` by `fashion_diffusion/paths.py`. Copy `.env.
 | `DATA_DIR` | HR-VITON dataset root |
 | `PROCESSED_DIR` | Step 01 / 02 outputs (masks, worn cloth, s2m teacher GTs) |
 | `OUTPUTS_DIR` | Step 03 / 04 / 05 experiment runs |
-| `MODEL_WEIGHTS_DIR` | Model weights (DeCo-VTON, SD VAE, SD inpainting scheduler, CatVTON DensePose/SCHP) |
+| `MODEL_WEIGHTS_DIR` | Model weights (DeCo-VTON, SD VAE, SD inpainting scheduler) |
 
 Missing weights are downloaded from Hugging Face into `MODEL_WEIGHTS_DIR` on first load and reused afterward (`fashion_diffusion/weights.py`).
 
@@ -69,20 +62,20 @@ HR-VITON/
 └── {train,test}/
     ├── image/           # person images
     ├── cloth/           # flat in-shop cloth (s2m teacher input)
-    └── agnostic-v3.2/   # only for step 01 --source dataset
+    └── agnostic-v3.2/   # person with garment region filled (step 01 input)
 ```
 
 The pipeline is strictly sequential: each step reads only what previous steps wrote to disk and fails if a file is missing. `--n N` takes the first N pairs of each split (`-1` = all).
 
 ### Step 01 — Agnostic masks and worn-cloth extraction
 
-For every person in the pair lists, build an upper-body agnostic mask and extract the worn garment onto a light-gray background (HR-VITON cloth background). Source is the DensePose + SCHP AutoMasker (`--source automasker`, default) or the dataset's `agnostic-v3.2` (`--source dataset`).
+For every person in the pair lists, derive an upper-body agnostic mask from the person image vs HR-VITON `agnostic-v3.2`, and extract the worn garment onto a light-gray background (HR-VITON cloth background).
 
 ```bash
-python -m runners.01_automask_worn --n N
+python -m runners.01_mask_worn --n N
 ```
 
-Output: `PROCESSED_DIR/01_automask_worn/{train,test}/{agnostic,worn_cloth}/{outputs,visualizations}/<person>.png`.
+Output: `PROCESSED_DIR/01_mask_worn/{train,test}/{agnostic,worn_cloth}/{outputs,visualizations}/<person>.png`.
 
 ### Step 02 — Teacher Shop2Model targets
 
@@ -165,14 +158,14 @@ DeCo-VTON-m2m/
 │   ├── paths.py            # data / output / weights roots from .env
 │   ├── config.py           # device, resolution, model dirs
 │   ├── weights.py          # HF downloads into MODEL_WEIGHTS_DIR
-│   ├── agnostic_mask.py    # AutoMasker + worn-cloth extraction
+│   ├── agnostic_mask.py    # dataset agnostic mask + worn-cloth extraction
 │   ├── decovton.py         # DeCo-VTON pipeline, try-on, repaint, figures
 │   ├── m2m.py              # pair lists and step 01/02 file paths
 │   ├── finetune.py         # m2m dataset, LoRA, training loss
 │   ├── metrics.py          # SSIM / LPIPS / L1 / FID / KID
 │   └── eda/
 ├── runners/
-│   ├── 01_automask_worn.py
+│   ├── 01_mask_worn.py
 │   ├── 02_teacher_s2m_gt.py
 │   ├── 03_train_m2m.py
 │   ├── 04_eval_m2m.py
