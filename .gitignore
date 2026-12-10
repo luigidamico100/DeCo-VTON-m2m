@@ -32,6 +32,8 @@ build/
 *.safetensors
 /docs/papers
 /schema
+/notebooks/*
+!/notebooks/.gitkeep
 
 # Local datasets
 data/*
