@@ -42,7 +42,7 @@ Released m2m LoRA weights: [luigidam100/DeCo-VTON-m2m](https://huggingface.co/lu
 ## 🛠️ Installation
 
 ```bash
-git clone <this-repo-url> DeCo-VTON-m2m
+git clone https://github.com/luigidamico100/DeCo-VTON-m2m.git
 cd DeCo-VTON-m2m
 git clone https://github.com/Levinna/DeCo-VTON.git    # vendored locally, git-ignored
 pip install -r requirements.txt                       # includes -e . and -e ./DeCo-VTON
