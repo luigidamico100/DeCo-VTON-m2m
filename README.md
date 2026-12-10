@@ -35,7 +35,7 @@ This project targets **Model2Model (m2m)**: person1 + person2 (garment worn on p
 - **Teacher (frozen, s2m):** person1 agnostic + flat in-shop cloth of person2 → try-on target.
 - **Student (LoRA, m2m):** person1 agnostic + worn cloth extracted from person2 → regressed onto the teacher target.
 
-The target is the teacher output, not the real person image, so the student learns to read worn cloth the way the teacher reads flat cloth. LoRA (rank 16 by default) is applied to the UNet self-attention projections at 512×384 (VITON-HD-512 checkpoint).
+The target is the teacher output, not the real person image, so the student learns to read worn cloth the way the teacher reads flat cloth. LoRA is applied to the UNet self-attention projections at 512×384 (VITON-HD-512 checkpoint).
 
 Released m2m LoRA weights: [luigidam100/DeCo-VTON-m2m](https://huggingface.co/luigidam100/DeCo-VTON-m2m).
 
