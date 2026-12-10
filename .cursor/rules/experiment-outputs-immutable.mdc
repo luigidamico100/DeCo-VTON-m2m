@@ -1,6 +1,6 @@
 ---
-description: When changing how experiments write to disk, update only the generating code — leave existing on-disk experiment outputs untouched.
-alwaysApply: true
+description: Use when changing experiment save format, output paths, filenames, or schemas — update generating code only; leave existing on-disk experiment outputs untouched.
+alwaysApply: false
 ---
 
 # Experiment outputs stay on disk as-is

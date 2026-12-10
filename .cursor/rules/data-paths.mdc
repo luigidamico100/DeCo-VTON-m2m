@@ -1,6 +1,7 @@
 ---
-description: All dataset / data-root paths live in fashion_diffusion/paths.py (DATA_DIR, OUTPUTS_DIR, MODEL_WEIGHTS_DIR from .env).
-alwaysApply: true
+description: Dataset and I/O path roots must come from fashion_diffusion/paths.py — use when defining, hard-coding, or wiring file/directory paths in code or notebooks.
+globs: fashion_diffusion/**/*.py,notebooks/**/*.ipynb
+alwaysApply: false
 ---
 
 # Data paths

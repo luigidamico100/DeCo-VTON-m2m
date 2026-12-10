@@ -1,6 +1,6 @@
 ---
 description: Notebooks under notebooks/ are ultra-thin orchestration; all logic lives in fashion_diffusion/. Also define/print I/O paths early (roots from paths.py).
-globs: "**/*.ipynb,fashion_diffusion/**/*.py"
+globs: notebooks/**/*.ipynb,fashion_diffusion/**/*.py
 alwaysApply: false
 ---
 

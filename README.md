@@ -1,16 +1,30 @@
 # Fashion Diffusion: DeCo-VTON Shop2Model → Model2Model
 
-Proof of concept that adapts [DeCo-VTON](https://github.com/Levinna/DeCo-VTON) from **Shop2Model (s2m)** to **Model2Model (m2m)** virtual try-on via LoRA distillation. Not a paper.
+Proof of concept that adapts [DeCo-VTON](https://github.com/Levinna/DeCo-VTON) from **Shop2Model (s2m)** to **Model2Model (m2m)** virtual try-on via LoRA distillation. Not a paper. The m2m model is on Hugging Face and ready to use: [luigidam100/DeCo-VTON-m2m](https://huggingface.co/luigidam100/DeCo-VTON-m2m).
 
-![](https://img.shields.io/badge/🤗%20HuggingFace-m2m%20LoRA-yellow)
-![](https://img.shields.io/badge/Base-DeCo--VTON-blueviolet.svg)
-![](https://img.shields.io/badge/Data-HR--VITON-lightgrey.svg)
+![HuggingFace m2m LoRA](https://img.shields.io/badge/%F0%9F%A4%97_HuggingFace-m2m_LoRA-yellow) ![Base DeCo-VTON](https://img.shields.io/badge/Base-DeCo--VTON-blueviolet) ![Data HR-VITON](https://img.shields.io/badge/Data-HR--VITON-lightgrey)
+
+## Index
+
+- [Overview](#-overview)
+- [Installation](#️-installation)
+- [Pipeline](#-pipeline)
+  - [Data Preparation](#data-preparation)
+  - [Step 01 — Agnostic masks and worn-cloth extraction](#step-01--agnostic-masks-and-worn-cloth-extraction)
+  - [Step 02 — Teacher Shop2Model targets](#step-02--teacher-shop2model-targets)
+  - [Step 03 — Model2Model LoRA fine-tuning](#step-03--model2model-lora-fine-tuning)
+  - [Step 04 — Model2Model evaluation](#step-04--model2model-evaluation)
+  - [Step 05 — Compare base vs finetuned](#step-05--compare-base-vs-finetuned)
+  - [Using the Released LoRA](#using-the-released-lora)
+- [Results](#-results)
+- [Project Structure](#-project-structure)
+- [License](#-license)
+- [Acknowledgements](#-acknowledgements)
+- [Citation](#citation)
 
 ## 🔍 Overview
 
-<p align="center">
-  <img src="assets/schema.png" alt="Base DeCo-VTON (s2m) vs fine-tuned DeCo-VTON (m2m)" width="520">
-</p>
+![Base DeCo-VTON (s2m) vs fine-tuned DeCo-VTON (m2m)](assets/schema.png)
 
 [DeCo-VTON](https://github.com/Levinna/DeCo-VTON) is a diffusion virtual try-on model trained for **Shop2Model (s2m)**: given a person image and a flat in-shop garment photo, it generates that person wearing the garment.
 
@@ -65,15 +79,18 @@ HR-VITON/
     └── agnostic-v3.2/   # person with garment region filled (step 01 input)
 ```
 
-The pipeline is strictly sequential: each step reads only what previous steps wrote to disk and fails if a file is missing. `--n N` takes the first N pairs of each split (`-1` = all).
+The pipeline is strictly sequential: each step reads only what previous steps wrote to disk and fails if a file is missing. A full example sequence with concrete flags is in `runners/run_all.txt`.
 
 ### Step 01 — Agnostic masks and worn-cloth extraction
 
 For every person in the pair lists, derive an upper-body agnostic mask from the person image vs HR-VITON `agnostic-v3.2`, and extract the worn garment onto a light-gray background (HR-VITON cloth background).
 
 ```bash
-python -m runners.01_mask_worn --n N
+python -m runners.01_mask_worn \
+  --n N
 ```
+
+`--n` selects the first N pairs per split (`-1` = all). Same meaning in later steps.
 
 Output: `PROCESSED_DIR/01_mask_worn/{train,test}/{agnostic,worn_cloth}/{outputs,visualizations}/<person>.png`.
 
@@ -81,10 +98,22 @@ Output: `PROCESSED_DIR/01_mask_worn/{train,test}/{agnostic,worn_cloth}/{outputs,
 
 Run frozen baseline DeCo-VTON in s2m mode on person1 (step 01 mask) + the flat in-shop cloth of person2. Teacher images are saved as m2m targets, with a shared `config.json` (seed, steps, guidance, repaint) that later sampling must match.
 
-
 ```bash
-python -m runners.02_teacher_s2m_gt --n N
+python -m runners.02_teacher_s2m_gt \
+  --n N \
+  --seed SEED \
+  --num-inference-steps STEPS \
+  --guidance-scale SCALE \
+  --batch-size BATCH \
+  --repaint | --no-repaint
 ```
+
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `--seed` | `42` | RNG seed for diffusion sampling (must match step 04) |
+| `--num-inference-steps` | `5` | Diffusion denoising steps (must match step 04) |
+| `--guidance-scale` | `2.5` | Classifier-free guidance scale (must match step 04) |
+| `--repaint` / `--no-repaint` | on | Soft-mask blend of the generated garment onto person1 |
 
 Output: `PROCESSED_DIR/02_teacher_s2m_gt/{train,test}/{outputs,visualizations}/<person1>__<person2>.png` + `config.json`.
 
@@ -92,14 +121,20 @@ Output: `PROCESSED_DIR/02_teacher_s2m_gt/{train,test}/{outputs,visualizations}/<
 
 LoRA-finetune the DeCo-VTON UNet on the train split. The student condition is person1's agnostic panel concatenated with person2's worn cloth; the target is the step 02 teacher image. Train and test mean loss are computed before and after training.
 
-
 ```bash
-python -m runners.03_train_m2m --experiment-name NAME --n N
+python -m runners.03_train_m2m \
+  --experiment-name NAME \
+  --n N \
+  --steps STEPS \
+  --batch-size BATCH \
+  --lr LR \
+  --rank RANK \
+  --garment-dropout P \
+  --seed SEED \
+  --save-every N \
+  --num-workers N \
+  --grad-checkpointing | --no-grad-checkpointing
 ```
-
-Output: `OUTPUTS_DIR/03_train_m2m_<NAME>_<stamp>/` with `config.json`, `loss.png`, `final_loss.csv`, `checkpoints/step_XXXXX/`, and the final `lora/` (`unet_lora.safetensors` + `config.json`).
-
-### Training Options
 
 | Argument | Default | Description |
 |----------|---------|-------------|
@@ -109,7 +144,53 @@ Output: `OUTPUTS_DIR/03_train_m2m_<NAME>_<stamp>/` with `config.json`, `loss.png
 | `--rank` | `16` | LoRA rank (`lora_alpha = rank`) |
 | `--garment-dropout` | `0.1` | Probability of dropping the garment condition (garment-free guidance) |
 | `--save-every` | `500` | Save a LoRA checkpoint every N steps |
-| `--grad-checkpointing` | `False` | UNet gradient checkpointing (less memory, slower) |
+| `--grad-checkpointing` / `--no-grad-checkpointing` | off | UNet gradient checkpointing (less memory, slower) |
+
+Output: `OUTPUTS_DIR/03_train_m2m_<NAME>_<stamp>/` with `config.json`, `loss.png`, `final_loss.csv`, `checkpoints/step_XXXXX/`, and the final `lora/` (`unet_lora.safetensors` + `config.json`).
+
+### Step 04 — Model2Model evaluation
+
+Runs m2m try-on on train and test (person1 + person2 worn cloth) and scores it against the step 02 teacher GT. Without `--lora-dir` it evaluates baseline DeCo-VTON; with it, the finetuned student. Seed, steps, guidance, resolution, and repaint must match the teacher `config.json`, otherwise the run fails.
+
+- Per pair (`metrics.csv`): SSIM ↑, LPIPS ↓ (AlexNet), L1 ↓.
+- Per split (`mean_metrics.csv`): mean SSIM / LPIPS / L1, plus FID ↓ and KID ×1000 ↓ (clean-fid) between teacher GT and predictions.
+
+```bash
+python -m runners.04_eval_m2m \
+  --experiment-name NAME \
+  --n N \
+  --seed SEED \
+  --num-inference-steps STEPS \
+  --guidance-scale SCALE \
+  --batch-size BATCH \
+  --repaint | --no-repaint \
+  --lora-dir PATH
+```
+
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `--lora-dir` | unset | LoRA folder from step 03 (`lora/` or `checkpoints/step_XXXXX/`); unset = baseline DeCo-VTON |
+| `--seed` / `--num-inference-steps` / `--guidance-scale` / `--repaint` | same as step 02 | Must match step 02 teacher `config.json` |
+
+Each run writes `OUTPUTS_DIR/04_eval_m2m_{base_model,finetuned_model}_<NAME>_<stamp>/` and prints its path as `==== Experiment dir: <path>`.
+
+### Step 05 — Compare base vs finetuned
+
+Pairs two step 04 runs (base vs finetuned) and renders side-by-side figures (person1 | person2 / base | finetuned | GT, with per-pair scores).
+
+```bash
+python -m runners.05_compare_eval \
+  --experiment-name NAME \
+  --base-model-dir PATH \
+  --finetuned-model-dir PATH
+```
+
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `--base-model-dir` | *(required)* | Step 04 eval dir with `model_kind=base_model` |
+| `--finetuned-model-dir` | *(required)* | Step 04 eval dir with `model_kind=finetuned_model` |
+
+Output: `OUTPUTS_DIR/05_compare_<protocol>_<NAME>_<stamp>/{train,test}/<name>.png` + `config.json`.
 
 ### Using the Released LoRA
 
@@ -127,28 +208,6 @@ Qualitative comparison on HR-VITON model-to-model: person1 + worn cloth of perso
 ![Base DeCo-VTON vs Finetuned DeCo-VTON on m2m](assets/results.png)
 
 The base model often leaves waist / hem artifacts when reading worn cloth (ghost patches, broken garment edges). The LoRA-finetuned student cleans those up and keeps garment identity and body layout more coherent.
-
-## Evaluation
-
-Step 04 runs m2m try-on on train and test (person1 + person2 worn cloth) and scores it against the step 02 teacher GT. Without `--lora-dir` it evaluates baseline DeCo-VTON; with it, the finetuned student. Seed, steps, guidance, resolution, and repaint must match the teacher `config.json`, otherwise the run fails.
-
-- Per pair (`metrics.csv`): SSIM ↑, LPIPS ↓ (AlexNet), L1 ↓.
-- Per split (`mean_metrics.csv`): mean SSIM / LPIPS / L1, plus FID ↓ and KID ×1000 ↓ (clean-fid) between teacher GT and predictions.
-
-```bash
-python -m runners.04_eval_m2m --experiment-name NAME --n N
-python -m runners.04_eval_m2m --experiment-name NAME --n N --lora-dir path/to/lora
-```
-
-Each run writes `OUTPUTS_DIR/04_eval_m2m_{base_model,finetuned_model}_<NAME>_<stamp>/` and prints its path as `==== Experiment dir: <path>`.
-
-Step 05 pairs two step 04 runs (base vs finetuned) and renders side-by-side figures (person1 | person2 / base | finetuned | GT, with per-pair scores):
-
-```bash
-python -m runners.05_compare_eval --experiment-name NAME --base-model-dir path/to/base_eval --finetuned-model-dir path/to/finetuned_eval
-```
-
-A full example sequence with concrete flags is in `runners/run_all.txt`.
 
 ## 📂 Project Structure
 

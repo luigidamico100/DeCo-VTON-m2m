@@ -1,6 +1,6 @@
 ---
-description: In Ask mode, keep explanations and advice simple and short unless detail is clearly needed.
-alwaysApply: true
+description: Use in Ask mode for explanations, advice, or clarification — keep answers short and direct unless depth is clearly needed.
+alwaysApply: false
 ---
 
 # Ask mode — concise answers

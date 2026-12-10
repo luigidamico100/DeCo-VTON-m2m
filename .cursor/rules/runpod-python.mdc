@@ -1,6 +1,6 @@
 ---
-description: Use the RunPod system Python interpreter and keep requirements.txt in sync
-alwaysApply: true
+description: Use when installing or running Python on RunPod, managing the system interpreter (/usr/local/bin/python), or updating requirements.txt.
+alwaysApply: false
 ---
 
 # RunPod Python Environment
